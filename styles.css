@@ -299,6 +299,11 @@ input[type="number"] {
   background: #333333;
 }
 
+.btn-layout.is-active {
+  border-color: var(--accent);
+  background: #355a82;
+}
+
 .btn-layout:focus-visible {
   outline: 2px solid #4b9fff;
   outline-offset: 2px;
@@ -531,4 +536,12 @@ input[type="number"] {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 11px;
+}
+
+/* Keep all six Transform tabs and controls reachable in a narrow dock. */
+@media (max-width: 420px) {
+  .transform-shell { flex-direction: column; }
+  .transform-tabs { flex-direction: row; flex-wrap: wrap; width: 100%; }
+  .transform-tab { flex: 1; min-width: 70px; padding: 6px; }
+  .tf-track { min-width: 60px; }
 }

@@ -4,7 +4,8 @@
  **************************************************************************/
 
 const ppro = require("premierepro");
-const { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple } = require("./split-layouts.js");
+const { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+  getMultiLayout, buildMultiCrops, inferMultiCrops } = require("./split-layouts.js");
 
 const GAP_PX_DEFAULT = 10;
 const GAP_PX_MIN = 0;
@@ -91,6 +92,11 @@ let bar3V = 50;
 let bar3H = 50;
 let bar4V = 50;
 let bar4H = 50;
+let bar5V = 50;
+let bar5H = 50;
+let bar6H = 50;
+let multiLayout5 = "fiveHeroLeft";
+let multiLayout6 = "sixGrid";
 let isDraggingGap = false;
 
 function clamp(value, min, max) {
@@ -107,7 +113,7 @@ function loadSettings() {
     }
     if (data && Number.isFinite(Number(data.activeCount))) {
       const c = Math.round(Number(data.activeCount));
-      if (c === 2 || c === 3 || c === 4) activeCount = c;
+      if (c >= 2 && c <= 6) activeCount = c;
     }
     if (data && (data.contentOrient === "landscape" || data.contentOrient === "portrait")) {
       contentOrient = data.contentOrient;
@@ -118,6 +124,11 @@ function loadSettings() {
     if (data && Number.isFinite(Number(data.bar3H))) bar3H = Number(data.bar3H);
     if (data && Number.isFinite(Number(data.bar4V))) bar4V = Number(data.bar4V);
     if (data && Number.isFinite(Number(data.bar4H))) bar4H = Number(data.bar4H);
+    if (data && Number.isFinite(Number(data.bar5V))) bar5V = clamp(Number(data.bar5V),20,80);
+    if (data && Number.isFinite(Number(data.bar5H))) bar5H = clamp(Number(data.bar5H),20,80);
+    if (data && Number.isFinite(Number(data.bar6H))) bar6H = clamp(Number(data.bar6H),20,80);
+    if (data && getMultiLayout(data.multiLayout5)?.count === 5) multiLayout5 = data.multiLayout5;
+    if (data && getMultiLayout(data.multiLayout6)?.count === 6) multiLayout6 = data.multiLayout6;
   } catch (_) {
     /* ignore */
   }
@@ -136,6 +147,7 @@ function saveSettings() {
         bar3H,
         bar4V,
         bar4H,
+        bar5V, bar5H, bar6H, multiLayout5, multiLayout6,
       })
     );
   } catch (_) {
@@ -189,11 +201,13 @@ function setActiveCount(count) {
       Number(page.getAttribute("data-count-page")) === count
     );
   });
+  syncMultiLayoutUi();
   saveSettings();
 }
 
 function syncOrientationUi() {
   const isPortrait = contentOrient === "portrait";
+  if (isPortrait && activeCount > 4) setActiveCount(4);
   document.body.classList.toggle("is-portrait", isPortrait);
   document.body.classList.toggle("is-landscape", !isPortrait);
   document.querySelectorAll(".orient-tab").forEach((btn) => {
@@ -243,29 +257,32 @@ function createPercentSlider({
   valueEl,
   getValue,
   setValue,
+  min = BAR_PERCENT_MIN,
+  max = BAR_PERCENT_MAX,
 }) {
   let dragging = false;
 
   const paint = () => {
     const v = getValue();
-    const t = (v - BAR_PERCENT_MIN) / (BAR_PERCENT_MAX - BAR_PERCENT_MIN);
+    const t = (v - min) / (max - min);
     const pct = clamp(t, 0, 1) * 100;
     fillEl.style.width = `${pct}%`;
     thumbEl.style.left = `${pct}%`;
     if (valueEl) valueEl.textContent = v.toFixed(1);
     if (numEl) numEl.value = v.toFixed(1);
+    trackEl.setAttribute("aria-valuenow",String(v));
   };
 
   const fromEvent = (event) => {
     const rect = trackEl.getBoundingClientRect();
     if (!rect.width) return getValue();
     const t = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    const raw = BAR_PERCENT_MIN + t * (BAR_PERCENT_MAX - BAR_PERCENT_MIN);
+    const raw = min + t * (max - min);
     return Math.round(raw * 10) / 10;
   };
 
   const commit = (v) => {
-    setValue(clamp(v, BAR_PERCENT_MIN, BAR_PERCENT_MAX));
+    setValue(clamp(v, min, max));
     paint();
     saveSettings();
   };
@@ -382,6 +399,40 @@ const slider4H = createPercentSlider({
   },
 });
 
+function createMultiSlider(suffix,getValue,setValue) {
+  return createPercentSlider({
+    trackEl:document.getElementById(`barTrack${suffix}`),fillEl:document.getElementById(`barFill${suffix}`),
+    thumbEl:document.getElementById(`barThumb${suffix}`),numEl:document.getElementById(`barNum${suffix}`),
+    valueEl:document.getElementById(`barValue${suffix}`),getValue,setValue,min:20,max:80,
+  });
+}
+const slider5V=createMultiSlider("5V",()=>bar5V,v=>{bar5V=v;});
+const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
+const slider6H=createMultiSlider("6H",()=>bar6H,v=>{bar6H=v;});
+
+function syncMultiLayoutUi() {
+  const five=getMultiLayout(multiLayout5);
+  const widthBlock=document.getElementById("blockBar5V");
+  if (widthBlock) widthBlock.style.display=five.widthControl?"":"none";
+  const widthLabel=document.getElementById("barLabel5V");
+  if (widthLabel) widthLabel.textContent=multiLayout5==="fiveHeroCenter"?"Ширина центрального кадра":"Ширина главного слева";
+  document.querySelectorAll("[data-multi-layout]").forEach(button=>{
+    const id=button.getAttribute("data-multi-layout");
+    const active=id===multiLayout5 || id===multiLayout6;
+    button.classList.toggle("is-active",active);
+    button.setAttribute("aria-pressed",String(active));
+  });
+}
+
+function selectMultiLayout(layout) {
+  const definition=getMultiLayout(layout);
+  if (!definition) return;
+  if (definition.count===5) multiLayout5=layout;
+  else multiLayout6=layout;
+  syncMultiLayoutUi();
+  saveSettings();
+}
+
 function gapPercentFromEvent(event) {
   const rect = gapTrack.getBoundingClientRect();
   if (!rect.width) return gapPx;
@@ -465,7 +516,7 @@ function loadClipboard() {
       data &&
       Array.isArray(data.panels) &&
       data.panels.length >= 2 &&
-      data.panels.length <= 4 &&
+      data.panels.length <= 6 &&
       data.panels.every((p) => p && p.crop)
     ) {
       splitClipboard = data;
@@ -504,6 +555,7 @@ function syncPasteHint() {
 }
 
 loadSettings();
+slider5V.paint(); slider5H.paint(); slider6H.paint();
 loadClipboard();
 syncGapUi();
 setActiveCount(activeCount);
@@ -549,6 +601,9 @@ document.getElementById("btnStack3").addEventListener("click", () => {
 });
 document.getElementById("btnStack4").addEventListener("click", () => {
   applyLayout("stack4").catch(handleError);
+});
+document.querySelectorAll("[data-multi-layout]").forEach(button=>{
+  button.addEventListener("click",()=>applyLayout(button.getAttribute("data-multi-layout")).catch(handleError));
 });
 document.querySelectorAll(".btn-layout").forEach((el) => {
   el.addEventListener("keydown", (event) => {
@@ -1808,6 +1863,7 @@ function detectLayoutFromCrops(crops) {
   if (!list.length) return null;
   // Стеки / пустой crop не принимать за «три в ряд» — иначе offset улетает в 95%
   if (cropsLookBlank(list)) return null;
+  if (list.length === 5 || list.length === 6) return inferMultiCrops(list)?.layout || null;
   if (cropsLookLikeStack(list)) {
     if (list.length === 2) return "stack2";
     if (list.length === 3) return "stack3";
@@ -1857,6 +1913,18 @@ function inferGapPxFromPercent(gapPercent, frameSize) {
 function inferBarsFromCrops(layout, crops, size) {
   const c = (crops || []).filter(Boolean);
   if (!layout || !c.length) return null;
+  const multi=getMultiLayout(layout);
+  if (multi) {
+    const inferred=inferMultiCrops(c);
+    if (!inferred || inferred.layout!==layout) return null;
+    const gapFromW=inferGapPxFromPercent(inferred.gapW,size && size.width);
+    const gapFromH=inferGapPxFromPercent(inferred.gapH,size && size.height);
+    const result={layout,gapPx:gapFromW!=null&&gapFromH!=null?Math.round((gapFromW+gapFromH)/2):gapFromW!=null?gapFromW:gapFromH,
+      note:`${multi.name} · H ${roundBar(inferred.barH)}%`};
+    if (multi.count===5) { result.bar5H=inferred.barH; if(inferred.barV!=null)result.bar5V=inferred.barV; }
+    else result.bar6H=inferred.barH;
+    return result;
+  }
 
   if ((layout === "tripleTop" || layout === "tripleBottom") && c.length >= 3) {
     const inferred = inferHorizontalTriple(layout, c);
@@ -1998,7 +2066,7 @@ function inferBarsFromCrops(layout, crops, size) {
 function syncBarsFromCrops(crops, size) {
   if (!crops || !crops.length || crops.some((c) => !c)) return null;
   // Стеки: не выводить offset из Crop-маски (иначе «три в ряд» → 95%)
-  if (isStackLayout(lastLayout)) return null;
+  if (isStackLayout(lastLayout) && crops.length <= 4) return null;
   if (cropsLookBlank(crops)) return null;
 
   const layout = detectLayoutFromCrops(crops);
@@ -2026,6 +2094,10 @@ function syncBarsFromCrops(crops, size) {
     bar4H = roundBar(inferred.bar4H);
     slider4H.paint();
   }
+  if (inferred.bar5V != null) { bar5V=inferred.bar5V; slider5V.paint(); }
+  if (inferred.bar5H != null) { bar5H=inferred.bar5H; slider5H.paint(); }
+  if (inferred.bar6H != null) { bar6H=inferred.bar6H; slider6H.paint(); }
+  selectMultiLayout(layout);
   if (inferred.gapPx != null && Number.isFinite(inferred.gapPx)) {
     setGapPx(inferred.gapPx);
   }
@@ -2498,6 +2570,8 @@ function setParamPoint(project, compoundAction, param, x, y) {
 }
 
 function panelLabelsForLayout(layout, count) {
+  const multi=getMultiLayout(layout);
+  if (multi) return multi.labels.slice(0,count);
   if (layout === "horizontal2" || layout === "stack2") {
     return ["Верхняя", "Нижняя"].slice(0, count);
   }
@@ -2703,7 +2777,7 @@ function renderTransformEditor(project, state, label) {
       </div>
       <input class="tf-num" data-act="s" type="text" inputmode="decimal" autocomplete="off" />
     </div>
-    <p class="tf-hint">Pos ±2000 (в центре мельче шаг), Scale 1–200%. Порядок: Crop → Transform.</p>
+    <p class="tf-hint">Pos ±2000 (в центре мельче шаг), Scale 1–400%. Порядок: Crop → Transform.</p>
   `;
 
   const pushLive = () => {
@@ -3017,12 +3091,13 @@ function uiToPos(state, uiX, uiY) {
   state.posY = uiY;
 }
 
-async function reloadTransformPanels() {
+async function reloadTransformPanels(expectedCount = null) {
   setStatus("Читаю Transform и разделители с выделения…");
   const ctx = await getProjectContext();
   if (!ctx) return;
   const { project, sequence } = ctx;
-  const clips = await getSelectedVideoClips(sequence);
+  const selected = await getSelectedVideoClips(sequence);
+  const clips = expectedCount == null ? selected : selected.slice(0,expectedCount);
   if (!clips.length) {
     clearTransformPanelsUi("Выдели клипы со сплитом.");
     setStatus("Нет выделенных клипов", "error");
@@ -3123,6 +3198,8 @@ async function setCropValuesOnClip(project, trackItem, cropValues) {
 }
 
 function describeLayout(layout) {
+  const multi=getMultiLayout(layout);
+  if (multi) return multi.name;
   if (layout === "vertical2") return "вертикальный сплит";
   if (layout === "horizontal2") return "горизонтальный сплит";
   if (layout === "stack2") return "стек 2 (верх/низ)";
@@ -3138,6 +3215,8 @@ function describeLayout(layout) {
 }
 
 function layoutClipCount(layout) {
+  const multi=getMultiLayout(layout);
+  if (multi) return multi.count;
   if (
     layout === "triple" ||
     layout === "tripleLeft" ||
@@ -3184,12 +3263,20 @@ function resolveLayoutForClipCount(clipCount) {
   if (clipCount === 2) return "vertical2";
   if (clipCount === 3) return "triple";
   if (clipCount === 4) return "quad";
+  if (clipCount === 5) return multiLayout5;
+  if (clipCount === 6) return multiLayout6;
   return null;
 }
 
 function buildCropsForLayout(layout, size) {
   const gapW = (gapPx / size.width) * 100;
   const gapH = (gapPx / size.height) * 100;
+  const multi=getMultiLayout(layout);
+  if (multi) {
+    const h=multi.count===5?bar5H:bar6H;
+    return {crops:buildMultiCrops(layout,bar5V,h,gapW,gapH),
+      summary:`${multi.widthControl?`ширина главного ${bar5V.toFixed(1)}% · `:""}H ${h.toFixed(1)}%`};
+  }
 
   if (layout === "vertical2") {
     const bar = clampBarPosition(bar2, gapW);
@@ -3263,6 +3350,10 @@ async function getProjectContext() {
 
 async function applyLayout(layout) {
   setStatus("Применяю раскладку…");
+  if (getMultiLayout(layout)) {
+    selectMultiLayout(layout);
+    setActiveCount(layoutClipCount(layout));
+  }
 
   if (
     layout === "stack2" ||
@@ -3324,7 +3415,7 @@ async function applyLayout(layout) {
 
   lastLayout = layout;
   setActiveCount(needed);
-  await reloadTransformPanels();
+  await reloadTransformPanels(needed);
   const stackNote = stackMode
     ? "\nСтек: Motion (стык в стык) → Transform (кадрирование) → Crop (щели)."
     : "";
@@ -3351,7 +3442,7 @@ async function updateSplit() {
 
   if (!layout) {
     setStatus(
-      `Для обновления выдели 2, 3 или 4 клипа со сплитом (сейчас: ${selected.length}).`,
+      `Для обновления выдели от 2 до 6 клипов со сплитом (сейчас: ${selected.length}).`,
       "error"
     );
     return;
@@ -3398,7 +3489,7 @@ async function updateSplit() {
 
   lastLayout = layout;
   setActiveCount(needed);
-  await reloadTransformPanels();
+  await reloadTransformPanels(needed);
   const extrasNote =
     selected.length > needed
       ? `\nВзял верхние ${needed} из ${selected.length} выделенных.`
@@ -3472,8 +3563,9 @@ async function copySplit() {
     return;
   }
 
-  // Если выделено больше 4 — берём верхние по числу, как у раскладки
-  const take = Math.min(selected.length, 4);
+  // New 5/6-screen presets preserve their panel count when extras are selected.
+  const knownMulti=getMultiLayout(lastLayout);
+  const take=knownMulti && selected.length>=knownMulti.count ? knownMulti.count : Math.min(selected.length,6);
   const clips = selected.slice(0, take);
 
   const size = await getSequenceSize(sequence);
@@ -3598,7 +3690,7 @@ async function pasteSplit() {
     resolveLayoutForClipCount(needed);
   lastLayout = layout;
   setActiveCount(needed);
-  await reloadTransformPanels();
+  await reloadTransformPanels(needed);
   setStatus(
     `Вставлено: ${describeLayout(layout) || `${needed} панели`}.\n` +
       `Зазор ${gapPx}px · Transform перенесён.${extrasNote}\n` +

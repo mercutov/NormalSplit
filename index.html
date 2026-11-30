@@ -28,7 +28,8 @@
         <button class="count-tab is-active" type="button" data-count="2">2</button>
         <button class="count-tab" type="button" data-count="3">3</button>
         <button class="count-tab" type="button" data-count="4">4</button>
-        <button class="count-tab is-disabled" type="button" data-count="5" disabled title="Скоро">5+</button>
+        <button class="count-tab mode-landscape" type="button" data-count="5">5</button>
+        <button class="count-tab mode-landscape" type="button" data-count="6">6</button>
       </div>
 
       <!-- 2 кадра -->
@@ -143,6 +144,55 @@
         </section>
       </div>
 
+      <!-- 5 кадров -->
+      <div class="count-page mode-landscape" data-count-page="5">
+        <section class="block layouts" aria-label="Раскладки на 5">
+          <div class="btn-layout" role="button" tabindex="0" data-multi-layout="fiveHeroLeft" title="Главный слева + 4" aria-label="Главный слева + 4" aria-pressed="false">
+            <img src="icons/layout-five-left.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout" role="button" tabindex="0" data-multi-layout="fiveHeroCenter" title="Главный по центру + 4" aria-label="Главный по центру + 4" aria-pressed="false">
+            <img src="icons/layout-five-center.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout" role="button" tabindex="0" data-multi-layout="fiveRows" title="3 сверху + 2 снизу" aria-label="3 сверху + 2 снизу" aria-pressed="false">
+            <img src="icons/layout-five-rows.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+        <section class="block" id="blockBar5V">
+          <div class="label"><span id="barLabel5V">Ширина главного слева</span>: <span id="barValue5V">50.0</span>%</div>
+          <div id="barTrack5V" class="bar-track" tabindex="0" role="slider" aria-label="Ширина главного кадра" aria-valuemin="20" aria-valuemax="80">
+            <div id="barFill5V" class="bar-fill"></div><div id="barThumb5V" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row"><input id="barNum5V" type="text" inputmode="decimal" autocomplete="off" value="50" aria-label="Ширина главного кадра в процентах" /><span class="meta">%</span></div>
+        </section>
+        <section class="block">
+          <div class="label">Граница рядов: <span id="barValue5H">50.0</span>%</div>
+          <div id="barTrack5H" class="bar-track" tabindex="0" role="slider" aria-label="Граница рядов" aria-valuemin="20" aria-valuemax="80">
+            <div id="barFill5H" class="bar-fill"></div><div id="barThumb5H" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row"><input id="barNum5H" type="text" inputmode="decimal" autocomplete="off" value="50" aria-label="Граница рядов в процентах" /><span class="meta">%</span></div>
+        </section>
+        <p class="meta">Главный — верхний трек; остальные — по строкам. Для «3+2» все клипы идут по строкам. Зазор: <strong class="gapLabel">10 px</strong>.</p>
+      </div>
+      <!-- 6 кадров -->
+      <div class="count-page mode-landscape" data-count-page="6">
+        <section class="block layouts" aria-label="Раскладки на 6">
+          <div class="btn-layout" role="button" tabindex="0" data-multi-layout="sixGrid" title="Сетка 3 на 2" aria-label="Сетка 3 на 2" aria-pressed="false">
+            <img src="icons/layout-six-grid.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout" role="button" tabindex="0" data-multi-layout="sixRows" title="2 сверху + 4 снизу" aria-label="2 сверху + 4 снизу" aria-pressed="false">
+            <img src="icons/layout-six-rows.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+        <section class="block">
+          <div class="label">Граница рядов: <span id="barValue6H">50.0</span>%</div>
+          <div id="barTrack6H" class="bar-track" tabindex="0" role="slider" aria-label="Граница рядов" aria-valuemin="20" aria-valuemax="80">
+            <div id="barFill6H" class="bar-fill"></div><div id="barThumb6H" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row"><input id="barNum6H" type="text" inputmode="decimal" autocomplete="off" value="50" aria-label="Граница рядов в процентах" /><span class="meta">%</span></div>
+        </section>
+        <p class="meta">Клипы — по строкам слева направо. Ширина ячеек в каждом ряду одинаковая. Зазор: <strong class="gapLabel">10 px</strong>.</p>
+      </div>
+
       <section class="block actions">
         <button id="btnUpdate" class="btn btn-accent" type="button">Обновить сплит<br /><span>пересчитать полосы · Transform не трогаем</span></button>
         <div class="actions-row">
@@ -166,7 +216,7 @@
 
     <section id="pageSettings" class="page">
       <section class="block update-block">
-        <div class="label">Обновления · версия <span id="pluginVersion">0.6.0</span></div>
+        <div class="label">Обновления · версия <span id="pluginVersion">0.7.0</span></div>
         <label class="update-auto"><input id="autoCheckUpdates" type="checkbox" checked /> Проверять обновления автоматически</label>
         <p id="updateStatus" class="meta" role="status">Обновления из GitHub. Установка — после закрытия Premiere.</p>
         <div class="bar-row">

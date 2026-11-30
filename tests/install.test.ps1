@@ -19,7 +19,7 @@ $actual = Get-Content -LiteralPath $infoPath -Raw | ConvertFrom-Json
 Assert-True ($actual.plugins.Count -eq 2) 'Other plugin was lost.'
 Assert-True ($actual.customRootField -eq 'keep') 'Unknown registry root field was lost.'
 Assert-True ($actual.plugins[0].customField -eq 42) 'Unknown plugin field was lost.'
-Assert-True ($actual.plugins[1].versionString -eq '0.6.0') 'Wrong version.'
+Assert-True ($actual.plugins[1].versionString -eq (Get-NormalSplitManifest $repo).version) 'Wrong version.'
 Assert-True ((Get-FileHash -LiteralPath (Join-Path $repo 'main.js')).Hash -eq (Get-FileHash -LiteralPath (Join-Path $dest 'main.js')).Hash) 'Runtime was not copied exactly.'
 $null = Install-NormalSplit -SourcePath $repo -AppDataRoot $testRoot
 Assert-True (@(Get-ChildItem -LiteralPath (Join-Path $testRoot 'NormalSplit/backups') -Directory).Count -eq 1) 'Same-version reinstall did not back up the old directory.'

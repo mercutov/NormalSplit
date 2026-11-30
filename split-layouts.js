@@ -54,4 +54,92 @@ function inferHorizontalTriple(layout, crops) {
   return { barV: (x1 + x2) / 2, barH: (y1 + y2) / 2, gapW: Math.max(0, x2 - x1), gapH: Math.max(0, y2 - y1) };
 }
 
-module.exports = { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple };
+const MULTI_LAYOUTS = Object.freeze({
+  fiveHeroLeft: { count:5, name:"главный слева + 4", widthControl:true,
+    labels:["Главный слева", "Справа верх слева", "Справа верх справа", "Справа низ слева", "Справа низ справа"] },
+  fiveHeroCenter: { count:5, name:"главный по центру + 4", widthControl:true,
+    labels:["Главный по центру", "Слева сверху", "Справа сверху", "Слева снизу", "Справа снизу"] },
+  fiveRows: { count:5, name:"3 сверху + 2 снизу", widthControl:false,
+    labels:["Сверху слева", "Сверху центр", "Сверху справа", "Снизу слева", "Снизу справа"] },
+  sixGrid: { count:6, name:"сетка 3×2", widthControl:false,
+    labels:["Сверху слева", "Сверху центр", "Сверху справа", "Снизу слева", "Снизу центр", "Снизу справа"] },
+  sixRows: { count:6, name:"2 сверху + 4 снизу", widthControl:false,
+    labels:["Сверху слева", "Сверху справа", "Снизу 1", "Снизу 2", "Снизу 3", "Снизу 4"] },
+});
+
+function getMultiLayout(layout) {
+  return Object.prototype.hasOwnProperty.call(MULTI_LAYOUTS, layout) ? MULTI_LAYOUTS[layout] : null;
+}
+
+function cropRect(left, top, right, bottom) {
+  if (right <= left || bottom <= top) throw new Error("Кадр слишком мал для выбранного зазора");
+  return { left, top, right:100-right, bottom:100-bottom };
+}
+
+function equalRow(count, left, right, top, bottom, gapW) {
+  const width = (right-left-(count-1)*gapW)/count;
+  if (width <= 0) throw new Error("Уменьшите зазор: для этой раскладки не хватает ширины кадра");
+  return Array.from({length:count}, (_,i) => {
+    const x = left+i*(width+gapW);
+    return cropRect(x,top,x+width,bottom);
+  });
+}
+
+function buildMultiCrops(layout, barV, barH, gapW, gapH) {
+  const definition = getMultiLayout(layout);
+  if (!definition) throw new Error(`Unknown multi-screen layout: ${layout}`);
+  if (![barV,barH,gapW,gapH].every(Number.isFinite) || gapW < 0 || gapH < 0) throw new Error("Некорректные параметры раскладки");
+  const v = Math.max(20,Math.min(80,barV));
+  const h = Math.max(20,Math.min(80,barH));
+  const topEnd = h-gapH/2;
+  const bottomStart = h+gapH/2;
+  if (layout === "fiveHeroLeft") {
+    const rightStart=v+gapW/2;
+    return [cropRect(0,0,v-gapW/2,100),
+      ...equalRow(2,rightStart,100,0,topEnd,gapW),
+      ...equalRow(2,rightStart,100,bottomStart,100,gapW)];
+  }
+  if (layout === "fiveHeroCenter") {
+    const leftSeam=(100-v)/2;
+    const rightSeam=(100+v)/2;
+    return [cropRect(leftSeam+gapW/2,0,rightSeam-gapW/2,100),
+      cropRect(0,0,leftSeam-gapW/2,topEnd),
+      cropRect(rightSeam+gapW/2,0,100,topEnd),
+      cropRect(0,bottomStart,leftSeam-gapW/2,100),
+      cropRect(rightSeam+gapW/2,bottomStart,100,100)];
+  }
+  const topCount=layout === "sixRows" ? 2 : 3;
+  const bottomCount=layout === "fiveRows" ? 2 : layout === "sixRows" ? 4 : 3;
+  return [...equalRow(topCount,0,100,0,topEnd,gapW), ...equalRow(bottomCount,0,100,bottomStart,100,gapW)];
+}
+
+// Infer parameters, then validate the complete geometry. Custom masks must not be
+// silently reinterpreted as a preset when the user reads a selection.
+function inferMultiCrops(crops) {
+  if (!Array.isArray(crops) || ![5,6].includes(crops.length) || crops.some(c=>!c || ![c.left,c.top,c.right,c.bottom].every(Number.isFinite))) return null;
+  const endX=i=>100-crops[i].right;
+  const endY=i=>100-crops[i].bottom;
+  const row=(top,bottom)=>({barH:(endY(top)+crops[bottom].top)/2, gapH:crops[bottom].top-endY(top)});
+  const candidates=crops.length===5 ? [
+    {layout:"fiveHeroLeft",barV:(endX(0)+crops[1].left)/2,gapW:crops[1].left-endX(0),...row(1,3)},
+    {layout:"fiveHeroCenter",
+      barV:(endX(0)+crops[2].left-endX(1)-crops[0].left)/2,
+      gapW:(crops[0].left-endX(1)+crops[2].left-endX(0))/2,...row(1,3)},
+    {layout:"fiveRows",barV:null,gapW:crops[1].left-endX(0),...row(0,3)},
+  ] : [
+    {layout:"sixGrid",barV:null,gapW:crops[1].left-endX(0),...row(0,3)},
+    {layout:"sixRows",barV:null,gapW:crops[1].left-endX(0),...row(0,2)},
+  ];
+  for (const candidate of candidates) {
+    if (candidate.gapW < -0.05 || candidate.gapH < -0.05) continue;
+    candidate.gapW=Math.max(0,candidate.gapW);
+    candidate.gapH=Math.max(0,candidate.gapH);
+    let expected;
+    try { expected=buildMultiCrops(candidate.layout,candidate.barV==null?50:candidate.barV,candidate.barH,candidate.gapW,candidate.gapH); } catch (_) { continue; }
+    if (expected.every((crop,i)=>["left","top","right","bottom"].every(edge=>Math.abs(crop[edge]-crops[i][edge])<=0.12))) return candidate;
+  }
+  return null;
+}
+
+module.exports = { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+  MULTI_LAYOUTS, getMultiLayout, buildMultiCrops, inferMultiCrops };
