@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Нормальный сплит</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="scroll-root">
+  <main class="panel">
+    <header class="header">
+      <h1>Нормальный сплит</h1>
+      <div class="main-tabs">
+        <button id="tabSplit" class="main-tab is-active" type="button">Сплит</button>
+        <button id="tabSettings" class="main-tab" type="button">Настройки</button>
+      </div>
+    </header>
+
+    <section id="pageSplit" class="page is-active">
+      <p class="hint">Верхний трек = первая панель. Выдели нужное число MC-клипов и примени раскладку.</p>
+
+      <div class="orient-tabs" id="orientTabs" role="tablist" aria-label="Ориентация контента">
+        <button id="orientLandscape" class="orient-tab is-active" type="button" data-orient="landscape">Горизонт</button>
+        <button id="orientPortrait" class="orient-tab" type="button" data-orient="portrait">Вертикаль</button>
+      </div>
+
+      <div class="count-tabs" id="countTabs">
+        <button class="count-tab is-active" type="button" data-count="2">2</button>
+        <button class="count-tab" type="button" data-count="3">3</button>
+        <button class="count-tab" type="button" data-count="4">4</button>
+        <button class="count-tab is-disabled" type="button" data-count="5" disabled title="Скоро">5+</button>
+      </div>
+
+      <!-- 2 кадра -->
+      <div class="count-page is-active" data-count-page="2">
+        <section class="block mode-landscape">
+          <div class="label"><span id="barLabel2">Разделитель</span>: <span id="barValue2">50.0</span>%</div>
+          <div id="barTrack2" class="bar-track" tabindex="0">
+            <div id="barFill2" class="bar-fill"></div>
+            <div id="barThumb2" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row">
+            <input id="barNum2" type="text" inputmode="decimal" autocomplete="off" value="50" />
+            <span class="meta">%</span>
+          </div>
+          <p class="meta">Зазор: <strong class="gapLabel">10 px</strong></p>
+        </section>
+        <p class="meta mode-portrait" id="metaStack2">Две равные полосы. Зазор: <strong class="gapLabel">10 px</strong> (0 = встык).</p>
+        <section class="block layouts" aria-label="Раскладки на 2">
+          <div id="btnVertical" class="btn-layout mode-landscape" role="button" tabindex="0" title="Вертикальный: слева | справа" aria-label="Вертикальный сплит">
+            <img src="icons/layout-v2.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnHorizontal" class="btn-layout mode-landscape" role="button" tabindex="0" title="Горизонтальный: сверху / снизу" aria-label="Горизонтальный сплит">
+            <img src="icons/layout-h2.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnStack2" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 2: сверху / снизу" aria-label="Стек из 2">
+            <img src="icons/layout-s2.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+      </div>
+
+      <!-- 3 кадра -->
+      <div class="count-page" data-count-page="3">
+        <section class="block mode-landscape">
+          <div class="label"><span id="barLabel3V">Вертикальный разделитель</span>: <span id="barValue3V">50.0</span>%</div>
+          <div id="barTrack3V" class="bar-track" tabindex="0">
+            <div id="barFill3V" class="bar-fill"></div>
+            <div id="barThumb3V" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row">
+            <input id="barNum3V" type="text" inputmode="decimal" autocomplete="off" value="50" />
+            <span class="meta">%</span>
+          </div>
+        </section>
+        <section class="block mode-landscape" id="blockBar3H">
+          <div class="label">Горизонтальный разделитель: <span id="barValue3H">50.0</span>%</div>
+          <div id="barTrack3H" class="bar-track" tabindex="0">
+            <div id="barFill3H" class="bar-fill"></div>
+            <div id="barThumb3H" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row">
+            <input id="barNum3H" type="text" inputmode="decimal" autocomplete="off" value="50" />
+            <span class="meta">%</span>
+          </div>
+          <p class="meta">Для «три в ряд» — только вертикальный (смещение). Зазор: <strong class="gapLabel">10 px</strong></p>
+        </section>
+        <p class="meta mode-portrait" id="metaStack3">Три равные полосы, равные щели. Зазор: <strong class="gapLabel">10 px</strong> (0 = встык).</p>
+        <section class="block layouts" aria-label="Раскладки на 3">
+          <div id="btnTriple" class="btn-layout mode-landscape" role="button" tabindex="0" title="Три в ряд: слева → центр → справа" aria-label="Три в ряд">
+            <img src="icons/layout-t3.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnTripleLeft" class="btn-layout mode-landscape" role="button" tabindex="0" title="Вертикаль слева: 1 слева · 2 справа" aria-label="Вертикаль слева">
+            <img src="icons/layout-tl.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnTripleRight" class="btn-layout mode-landscape" role="button" tabindex="0" title="Вертикаль справа: 2 слева · 1 справа" aria-label="Вертикаль справа">
+            <img src="icons/layout-tr.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnTripleTop" class="btn-layout mode-landscape" role="button" tabindex="0" title="Два сверху, широкий снизу" aria-label="Два сверху, широкий снизу">
+            <img src="icons/layout-tt.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnTripleBottom" class="btn-layout mode-landscape" role="button" tabindex="0" title="Широкий сверху, два снизу" aria-label="Широкий сверху, два снизу">
+            <img src="icons/layout-tb.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnStack3" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 3: три полосы сверху вниз" aria-label="Стек из 3">
+            <img src="icons/layout-s3.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+      </div>
+
+      <!-- 4 кадра -->
+      <div class="count-page" data-count-page="4">
+        <section class="block mode-landscape">
+          <div class="label"><span id="barLabel4V">Вертикальный разделитель</span>: <span id="barValue4V">50.0</span>%</div>
+          <div id="barTrack4V" class="bar-track" tabindex="0">
+            <div id="barFill4V" class="bar-fill"></div>
+            <div id="barThumb4V" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row">
+            <input id="barNum4V" type="text" inputmode="decimal" autocomplete="off" value="50" />
+            <span class="meta">%</span>
+          </div>
+        </section>
+        <section class="block mode-landscape" id="blockBar4H">
+          <div class="label">Горизонтальный разделитель: <span id="barValue4H">50.0</span>%</div>
+          <div id="barTrack4H" class="bar-track" tabindex="0">
+            <div id="barFill4H" class="bar-fill"></div>
+            <div id="barThumb4H" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row">
+            <input id="barNum4H" type="text" inputmode="decimal" autocomplete="off" value="50" />
+            <span class="meta">%</span>
+          </div>
+          <p class="meta">Сетка 2×2. Зазор: <strong class="gapLabel">10 px</strong></p>
+        </section>
+        <p class="meta mode-portrait" id="metaStack4">Четыре равные полосы, равные щели. Зазор: <strong class="gapLabel">10 px</strong> (0 = встык).</p>
+        <section class="block layouts" aria-label="Раскладки на 4">
+          <div id="btnQuad" class="btn-layout mode-landscape" role="button" tabindex="0" title="Сетка 2×2: TL · TR · BL · BR" aria-label="Сетка 2 на 2">
+            <img src="icons/layout-q4.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnStack4" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 4: четыре полосы сверху вниз" aria-label="Стек из 4">
+            <img src="icons/layout-s4.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+      </div>
+
+      <section class="block actions">
+        <button id="btnUpdate" class="btn btn-accent" type="button">Обновить сплит<br /><span>пересчитать полосы · Transform не трогаем</span></button>
+        <div class="actions-row">
+          <button id="btnCopySplit" class="btn" type="button">Копировать сплит<br /><span>Crop + Transform с выделения</span></button>
+          <button id="btnPasteSplit" class="btn" type="button">Вставить сплит<br /><span id="pasteHint">буфер пуст</span></button>
+        </div>
+        <button id="btnClear" class="btn btn-danger" type="button">Очистить сплит<br /><span>снять Crop и Transform</span></button>
+      </section>
+
+      <section class="block transform-block">
+        <div class="label-row">
+          <div class="label" style="margin:0">Transform по панелям</div>
+          <button id="btnReloadTransform" class="btn-nudge" type="button">Считать с выделения</button>
+        </div>
+        <p class="meta">Pos ±2000, Scale до 400%. Горизонт: Crop → Transform. Вертикальный стек: Motion → Transform → Crop. Ctrl+Z — кликни в Premiere.</p>
+        <div id="transformPanels" class="transform-panels">
+          <p class="meta">Примени сплит или нажми «Считать с выделения».</p>
+        </div>
+      </section>
+    </section>
+
+    <section id="pageSettings" class="page">
+      <section class="block update-block">
+        <div class="label">Обновления · версия <span id="pluginVersion">0.6.0</span></div>
+        <label class="update-auto"><input id="autoCheckUpdates" type="checkbox" checked /> Проверять обновления автоматически</label>
+        <p id="updateStatus" class="meta" role="status">Обновления из GitHub. Установка — после закрытия Premiere.</p>
+        <div class="bar-row">
+          <button id="btnCheckUpdates" class="btn-nudge" type="button">Проверить</button>
+          <button id="btnInstallUpdate" class="btn-nudge" type="button" disabled>Установить обновление</button>
+          <button id="btnOpenReleases" class="btn-nudge" type="button">GitHub</button>
+        </div>
+      </section>
+      <section class="block">
+        <div class="label">Ширина разделительной линии: <span id="gapValue">10</span> px</div>
+        <div id="gapTrack" class="bar-track" role="slider" aria-valuemin="0" aria-valuemax="40" aria-valuenow="10" tabindex="0">
+          <div id="gapFill" class="bar-fill"></div>
+          <div id="gapThumb" class="bar-thumb"></div>
+        </div>
+        <div class="bar-row">
+          <button id="btnGapMinus" class="btn-nudge" type="button">−1</button>
+          <input id="gapNum" type="text" inputmode="numeric" autocomplete="off" value="10" />
+          <span class="meta">px</span>
+          <button id="btnGapPlus" class="btn-nudge" type="button">+1</button>
+        </div>
+        <p class="meta">0 = без зазора. После смены — «Обновить сплит».</p>
+      </section>
+      <section class="block">
+        <p class="meta"><strong>Отмена (Ctrl+Z):</strong> кликни в окно Premiere (таймлайн/монитор), затем Ctrl+Z. Пока фокус в панели UXP, хоткей часто не доходит до Premiere.</p>
+      </section>
+    </section>
+
+    <section class="block">
+      <p id="status" class="status" role="status">Готово к работе</p>
+    </section>
+  </main>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

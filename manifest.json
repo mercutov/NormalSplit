@@ -1,0 +1,69 @@
+{
+  "id": "com.imerc.splitstack",
+  "name": "Нормальный сплит",
+  "version": "0.6.0",
+  "requiredPermissions": {
+    "network": { "domains": ["https://api.github.com"] },
+    "launchProcess": { "extensions": [".cmd"], "schemes": ["https"] }
+  },
+  "main": "index.html",
+  "manifestVersion": 5,
+  "host": {
+    "app": "premierepro",
+    "minVersion": "25.6.0",
+    "data": {
+      "loadEvent": "startup"
+    }
+  },
+  "entrypoints": [
+    {
+      "type": "panel",
+      "id": "splitStackPanel",
+      "minimumSize": {
+        "width": 320,
+        "height": 420
+      },
+      "maximumSize": {
+        "width": 900,
+        "height": 1400
+      },
+      "preferredDockedSize": {
+        "width": 360,
+        "height": 560
+      },
+      "preferredFloatingSize": {
+        "width": 380,
+        "height": 580
+      },
+      "label": {
+        "default": "Нормальный сплит"
+      },
+      "icons": [
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/dark.png",
+          "scale": [1, 2],
+          "theme": ["darkest", "dark", "medium"]
+        },
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/light.png",
+          "scale": [1, 2],
+          "theme": ["lightest", "light"]
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "width": 48,
+      "height": 48,
+      "path": "icons/plugin-icon.png",
+      "scale": [1, 2],
+      "theme": ["darkest", "dark", "medium", "lightest", "light", "all"],
+      "species": ["pluginList"]
+    }
+  ]
+}
