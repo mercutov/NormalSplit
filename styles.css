@@ -497,6 +497,11 @@ input[type="number"] {
   border-color: var(--accent);
 }
 
+.tf-track.is-fine .tf-thumb {
+  background: #b7d9ff;
+  border-color: var(--accent);
+}
+
 .tf-fill {
   position: absolute;
   left: 0;

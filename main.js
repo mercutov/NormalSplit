@@ -2630,6 +2630,66 @@ function prepareTransformState(state) {
   return state;
 }
 
+// Pure drag state: changing Ctrl rebases at the last pointer/value, so it never
+// reinterprets the current pointer as an absolute value or loses fractional steps.
+function createTransformSliderDrag({ min, max, step, gamma, fineFactor = 0.1 }) {
+  const limit = (value, low, high) => Math.min(high, Math.max(low, value));
+  const curve = gamma && gamma > 0 ? gamma : 1;
+  const tidy = (value) => Number(value.toFixed(10));
+  const valueToT = (value) => {
+    const linear = limit((value - min) / (max - min || 1), 0, 1);
+    if (curve === 1) return linear;
+    const u = linear * 2 - 1;
+    return (Math.sign(u) * Math.pow(Math.abs(u), 1 / curve) + 1) / 2;
+  };
+  const rawFromT = (t) => {
+    // Extrapolate while dragging outside the track, then clamp the final value.
+    // This lets a fine drag continue past the visible end of a short slider.
+    const u = t * 2 - 1;
+    const shaped = curve === 1 ? t : (Math.sign(u) * Math.pow(Math.abs(u), curve) + 1) / 2;
+    return min + shaped * (max - min);
+  };
+  let state = null;
+  const rebase = () => {
+    state.anchorX = state.lastX;
+    state.anchorValue = state.value;
+    state.anchorT = valueToT(state.value);
+  };
+  const setFine = (fine) => {
+    if (!state || state.fine === Boolean(fine)) return;
+    state.fine = Boolean(fine);
+    rebase();
+  };
+  return {
+    valueToT,
+    start({ clientX, left, width, value, fine }) {
+      if (!Number.isFinite(width) || width <= 0) return value;
+      const startValue = fine ? value : limit(Math.round(rawFromT(limit((clientX - left) / width, 0, 1)) / step) * step, min, max);
+      state = { lastX: clientX, width, value: tidy(startValue), fine: Boolean(fine) };
+      rebase();
+      return state.value;
+    },
+    move(clientX, fine, width) {
+      if (!state) return null;
+      setFine(fine);
+      if (Number.isFinite(width) && width > 0 && width !== state.width) {
+        rebase();
+        state.width = width;
+      }
+      if (clientX === state.lastX) return state.value;
+      state.lastX = clientX;
+      const ratio = state.fine ? fineFactor : 1;
+      const quantum = step * ratio;
+      const delta = (rawFromT(state.anchorT + (clientX - state.anchorX) / state.width) - state.anchorValue) * ratio;
+      state.value = tidy(limit(state.anchorValue + Math.round(delta / quantum) * quantum, min, max));
+      if (state.value === min || state.value === max) rebase();
+      return state.value;
+    },
+    setFine,
+    stop() { state = null; },
+  };
+}
+
 function bindTfSliderControl({
   trackEl,
   fillEl,
@@ -2645,42 +2705,17 @@ function bindTfSliderControl({
   gamma,
 }) {
   let dragging = false;
-  const curve = gamma && gamma > 0 ? gamma : 1;
-
-  // Линейная доля трека 0..1 ↔ значение с кривой чувствительности вокруг центра
-  const valueToT = (v) => {
-    const linear = clamp((v - min) / (max - min || 1), 0, 1);
-    if (curve === 1) return linear;
-    const u = linear * 2 - 1; // -1..1
-    const unshaped = Math.sign(u) * Math.pow(Math.abs(u), 1 / curve);
-    return (unshaped + 1) / 2;
-  };
-
-  const tToValue = (t) => {
-    let shapedT = clamp(t, 0, 1);
-    if (curve !== 1) {
-      const u = shapedT * 2 - 1;
-      const shaped = Math.sign(u) * Math.pow(Math.abs(u), curve);
-      shapedT = (shaped + 1) / 2;
-    }
-    const raw = min + shapedT * (max - min);
-    const stepped = Math.round(raw / step) * step;
-    return clamp(stepped, min, max);
-  };
+  let fineMode = false;
+  let pointerMoveSeen = false;
+  const drag = createTransformSliderDrag({ min, max, step, gamma });
 
   const paint = () => {
     const v = getValue();
-    const pct = valueToT(v) * 100;
+    const pct = drag.valueToT(v) * 100;
     fillEl.style.width = `${pct}%`;
     thumbEl.style.left = `${pct}%`;
-    numEl.value = Number(v).toFixed(decimals);
-  };
-
-  const valueFromEvent = (event) => {
-    const rect = trackEl.getBoundingClientRect();
-    if (!rect.width) return getValue();
-    const t = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    return tToValue(t);
+    const fractional = Math.abs(v - Math.round(v)) > 1e-8;
+    numEl.value = String(Number(Number(v).toFixed(Math.max(decimals, fractional ? 4 : 0))));
   };
 
   // Live в Premiere + один финальный write на отпускании
@@ -2697,9 +2732,25 @@ function bindTfSliderControl({
   };
 
   const startDrag = (event) => {
+    // A native mouse drag can emit both pointerdown and compatibility mousedown.
+    if (dragging) return;
+    const rect = trackEl.getBoundingClientRect();
+    if (!rect.width) return;
     dragging = true;
+    pointerMoveSeen = false;
+    fineMode = Boolean(event.ctrlKey);
     trackEl.classList.add("is-dragging");
-    preview(valueFromEvent(event));
+    trackEl.classList.toggle("is-fine", fineMode);
+    const value = drag.start({ clientX:event.clientX, left:rect.left, width:rect.width, value:getValue(), fine:fineMode });
+    if (value !== getValue()) preview(value);
+    window.addEventListener("keydown", onModifier, true);
+    window.addEventListener("keyup", onModifier, true);
+    window.addEventListener("blur", endDrag);
+    window.addEventListener("pointermove", moveDrag);
+    window.addEventListener("mousemove", moveDrag);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("mouseup", endDrag);
     if (typeof trackEl.setPointerCapture === "function" && event.pointerId != null) {
       try {
         trackEl.setPointerCapture(event.pointerId);
@@ -2712,13 +2763,40 @@ function bindTfSliderControl({
 
   const moveDrag = (event) => {
     if (!dragging) return;
-    preview(valueFromEvent(event));
+    if (event.type === "pointermove") pointerMoveSeen = true;
+    else if (event.type === "mousemove" && pointerMoveSeen) return;
+    if (typeof event.ctrlKey === "boolean") setFineMode(event.ctrlKey);
+    const value = drag.move(event.clientX, fineMode, trackEl.getBoundingClientRect().width);
+    if (value != null && value !== getValue()) preview(value);
+  };
+
+  const setFineMode = (enabled) => {
+    fineMode = Boolean(enabled);
+    drag.setFine(fineMode);
+    trackEl.classList.toggle("is-fine", fineMode);
+  };
+
+  const onModifier = (event) => {
+    if (!dragging) return;
+    if (event.key === "Control") setFineMode(event.type === "keydown");
+    else if (typeof event.ctrlKey === "boolean") setFineMode(event.ctrlKey);
   };
 
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
+    drag.stop();
+    fineMode = false;
     trackEl.classList.remove("is-dragging");
+    trackEl.classList.remove("is-fine");
+    window.removeEventListener("keydown", onModifier, true);
+    window.removeEventListener("keyup", onModifier, true);
+    window.removeEventListener("blur", endDrag);
+    window.removeEventListener("pointermove", moveDrag);
+    window.removeEventListener("mousemove", moveDrag);
+    window.removeEventListener("pointerup", endDrag);
+    window.removeEventListener("pointercancel", endDrag);
+    window.removeEventListener("mouseup", endDrag);
   };
 
   trackEl.addEventListener("pointerdown", startDrag);
@@ -2726,8 +2804,6 @@ function bindTfSliderControl({
   trackEl.addEventListener("pointerup", endDrag);
   trackEl.addEventListener("pointercancel", endDrag);
   trackEl.addEventListener("mousedown", startDrag);
-  window.addEventListener("mousemove", moveDrag);
-  window.addEventListener("mouseup", endDrag);
 
   const applyNum = () => {
     const n = Number(String(numEl.value).replace(",", "."));
@@ -2777,7 +2853,7 @@ function renderTransformEditor(project, state, label) {
       </div>
       <input class="tf-num" data-act="s" type="text" inputmode="decimal" autocomplete="off" />
     </div>
-    <p class="tf-hint">Pos ±2000 (в центре мельче шаг), Scale 1–400%. Порядок: Crop → Transform.</p>
+    <p class="tf-hint">Pos ±2000, Scale 1–400%. Ctrl при перетаскивании — в 10 раз точнее, шаг 0,1. Порядок: Crop → Transform.</p>
   `;
 
   const pushLive = () => {
