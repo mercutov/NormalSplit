@@ -3813,18 +3813,52 @@ function isEditableField(el) {
   return Boolean(el.isContentEditable);
 }
 
+let typingScrollState = null;
+let panelScrollRestoreRevision = 0;
+
+function restorePanelScrollPosition(root, top) {
+  const revision = ++panelScrollRestoreRevision;
+  const restore = () => {
+    if (revision !== panelScrollRestoreRevision || document.querySelector(".scroll-root") !== root) return;
+    root.scrollTop = top;
+  };
+  // UXP can rebuild its native scroll view when overflow changes, including in
+  // the next layout pass. Restore immediately and after that pass, without
+  // allowing an older focus transition to rewind a later one.
+  restore();
+  setTimeout(restore, 0);
+  setTimeout(restore, 40);
+}
+
 function pauseScrollForTyping() {
   const root = document.querySelector(".scroll-root");
   if (!root) return;
+  const top = Number(root.scrollTop) || 0;
+  if (root.dataset.scrollPaused === "1") {
+    // Moving between editable fields must not rebuild the scroll view again.
+    restorePanelScrollPosition(root, top);
+    return;
+  }
+  typingScrollState = { root, overflowY:root.style.overflowY || "auto" };
   root.dataset.scrollPaused = "1";
   root.style.overflowY = "hidden";
+  restorePanelScrollPosition(root, top);
 }
 
 function resumeScrollAfterTyping() {
   const root = document.querySelector(".scroll-root");
-  if (!root) return;
+  if (!typingScrollState) return;
+  if (!root || typingScrollState.root !== root) {
+    typingScrollState = null;
+    panelScrollRestoreRevision += 1;
+    return;
+  }
+  const top = Number(root.scrollTop) || 0;
+  const overflowY = typingScrollState.overflowY;
+  typingScrollState = null;
   root.dataset.scrollPaused = "0";
-  root.style.overflowY = "scroll";
+  root.style.overflowY = overflowY;
+  restorePanelScrollPosition(root, top);
 }
 
 document.addEventListener(
