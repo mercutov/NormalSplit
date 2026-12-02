@@ -110,7 +110,24 @@
 
       <!-- 4 кадра -->
       <div class="count-page" data-count-page="4">
-        <section class="block mode-landscape">
+        <section class="block layouts" aria-label="Раскладки на 4">
+          <div id="btnQuad" class="btn-layout mode-landscape" role="button" tabindex="0" title="Сетка 2×2: TL · TR · BL · BR" aria-label="Сетка 2 на 2" aria-pressed="false">
+            <img src="icons/layout-q4.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourStackRight" title="Два высоких + пара справа" aria-label="Два высоких + пара справа" aria-pressed="false">
+            <img src="icons/layout-four-right.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourStackLeft" title="Пара слева + два высоких" aria-label="Пара слева + два высоких" aria-pressed="false">
+            <img src="icons/layout-four-left.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourStackCenter" title="Высокие по краям + пара по центру" aria-label="Высокие по краям + пара по центру" aria-pressed="false">
+            <img src="icons/layout-four-center.png" width="72" height="48" alt="" />
+          </div>
+          <div id="btnStack4" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 4: четыре полосы сверху вниз" aria-label="Стек из 4">
+            <img src="icons/layout-s4.png" width="72" height="48" alt="" />
+          </div>
+        </section>
+        <section class="block mode-landscape" id="blockBar4V">
           <div class="label"><span id="barLabel4V">Вертикальный разделитель</span>: <span id="barValue4V">50.0</span>%</div>
           <div id="barTrack4V" class="bar-track" tabindex="0">
             <div id="barFill4V" class="bar-fill"></div>
@@ -131,17 +148,10 @@
             <input id="barNum4H" type="text" inputmode="decimal" autocomplete="off" value="50" />
             <span class="meta">%</span>
           </div>
-          <p class="meta">Сетка 2×2. Зазор: <strong class="gapLabel">10 px</strong></p>
+          <p class="meta" id="layout4Hint">Сетка 2×2.</p>
+          <p class="meta">Зазор: <strong class="gapLabel">10 px</strong></p>
         </section>
         <p class="meta mode-portrait" id="metaStack4">Четыре равные полосы, равные щели. Зазор: <strong class="gapLabel">10 px</strong> (0 = встык).</p>
-        <section class="block layouts" aria-label="Раскладки на 4">
-          <div id="btnQuad" class="btn-layout mode-landscape" role="button" tabindex="0" title="Сетка 2×2: TL · TR · BL · BR" aria-label="Сетка 2 на 2">
-            <img src="icons/layout-q4.png" width="72" height="48" alt="" />
-          </div>
-          <div id="btnStack4" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 4: четыре полосы сверху вниз" aria-label="Стек из 4">
-            <img src="icons/layout-s4.png" width="72" height="48" alt="" />
-          </div>
-        </section>
       </div>
 
       <!-- 5 кадров -->
@@ -216,7 +226,7 @@
 
     <section id="pageSettings" class="page">
       <section class="block update-block">
-        <div class="label">Обновления · версия <span id="pluginVersion">0.7.2</span></div>
+        <div class="label">Обновления · версия <span id="pluginVersion">0.7.3</span></div>
         <label class="update-auto"><input id="autoCheckUpdates" type="checkbox" checked /> Проверять обновления автоматически</label>
         <p id="updateStatus" class="meta" role="status">Обновления из GitHub. Установка — после закрытия Premiere.</p>
         <div class="bar-row">

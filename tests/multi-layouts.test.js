@@ -19,7 +19,18 @@ for(const [layout,definition] of Object.entries(MULTI_LAYOUTS)){
         }
         // Independent area budgets: subtract each continuous seam and count its intersections once.
         let expected;
-        if(layout==="fiveHeroLeft"){
+        if(definition.count===4){
+          const columnWidth=(100-2*gw)/3;
+          expected=10000-2*gw*100-gh*columnWidth;
+          boxes.forEach(b=>near(b.w,columnWidth));
+          near(boxes[0].y,0);near(boxes[0].h,100);
+          near(boxes[1].y,0);near(boxes[1].h,100);
+          assert.ok(boxes[0].x<boxes[1].x);
+          near(boxes[2].x,definition.splitColumn*(columnWidth+gw));
+          near(boxes[3].x,boxes[2].x);
+          near(boxes[2].y,0);near(boxes[3].y+boxes[3].h,100);
+          near(boxes[3].y-boxes[2].h,gh);
+        }else if(layout==="fiveHeroLeft"){
           const rightWidth=100-v-gw/2;
           expected=10000-gw*100-gh*rightWidth-gw*(100-gh);
         }else if(layout==="fiveHeroCenter"){
@@ -53,4 +64,22 @@ test("invalid geometry and custom masks do not become presets",()=>{
   const custom=buildMultiCrops("fiveHeroCenter",50,50,1,1);
   custom[3].left+=3;
   assert.equal(inferMultiCrops(custom),null);
+});
+
+test("four-screen columns: full divider range, track order and custom-mask rejection",()=>{
+  for(const layout of ["fourStackRight","fourStackLeft","fourStackCenter"]){
+    for(const h of [5,17.3,50,82.7,95]){
+      const crops=buildMultiCrops(layout,50,h,40/1920*100,40/1080*100);
+      near(inferMultiCrops(crops).barH,h);
+      const changed=crops.map(c=>({...c}));
+      changed[3].left+=1;
+      assert.equal(inferMultiCrops(changed),null);
+      assert.equal(inferMultiCrops([crops[2],crops[3],crops[0],crops[1]]),null);
+    }
+  }
+  assert.throws(()=>buildMultiCrops("fourStackRight",50,50,50,1));
+  // Existing 2×2 and four horizontal strips must keep their own detection paths.
+  const rect=(l,t,r,b)=>({left:l,top:t,right:100-r,bottom:100-b});
+  assert.equal(inferMultiCrops([rect(0,0,49,49),rect(51,0,100,49),rect(0,51,49,100),rect(51,51,100,100)]),null);
+  assert.equal(inferMultiCrops([0,25,50,75].map(y=>rect(0,y,100,y+25))),null);
 });

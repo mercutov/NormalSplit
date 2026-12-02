@@ -95,6 +95,7 @@ let bar4H = 50;
 let bar5V = 50;
 let bar5H = 50;
 let bar6H = 50;
+let multiLayout4 = "quad";
 let multiLayout5 = "fiveHeroLeft";
 let multiLayout6 = "sixGrid";
 let isDraggingGap = false;
@@ -127,6 +128,7 @@ function loadSettings() {
     if (data && Number.isFinite(Number(data.bar5V))) bar5V = clamp(Number(data.bar5V),20,80);
     if (data && Number.isFinite(Number(data.bar5H))) bar5H = clamp(Number(data.bar5H),20,80);
     if (data && Number.isFinite(Number(data.bar6H))) bar6H = clamp(Number(data.bar6H),20,80);
+    if (data && (data.multiLayout4 === "quad" || getMultiLayout(data.multiLayout4)?.count === 4)) multiLayout4 = data.multiLayout4;
     if (data && getMultiLayout(data.multiLayout5)?.count === 5) multiLayout5 = data.multiLayout5;
     if (data && getMultiLayout(data.multiLayout6)?.count === 6) multiLayout6 = data.multiLayout6;
   } catch (_) {
@@ -147,7 +149,7 @@ function saveSettings() {
         bar3H,
         bar4V,
         bar4H,
-        bar5V, bar5H, bar6H, multiLayout5, multiLayout6,
+        bar5V, bar5H, bar6H, multiLayout4, multiLayout5, multiLayout6,
       })
     );
   } catch (_) {
@@ -411,6 +413,14 @@ const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
 const slider6H=createMultiSlider("6H",()=>bar6H,v=>{bar6H=v;});
 
 function syncMultiLayoutUi() {
+  const four=getMultiLayout(multiLayout4);
+  const fourWidthBlock=document.getElementById("blockBar4V");
+  if (fourWidthBlock) fourWidthBlock.style.display=four?"none":"";
+  const fourHint=document.getElementById("layout4Hint");
+  if (fourHint) fourHint.textContent=four?"Три равные колонки. 1 и 2 — высокие слева направо, 3 и 4 — сверху и снизу в разделённой колонке.":"Сетка 2×2. Порядок: сверху слева, сверху справа, снизу слева, снизу справа.";
+  const quadButton=document.getElementById("btnQuad");
+  quadButton.classList.toggle("is-active",!four);
+  quadButton.setAttribute("aria-pressed",String(!four));
   const five=getMultiLayout(multiLayout5);
   const widthBlock=document.getElementById("blockBar5V");
   if (widthBlock) widthBlock.style.display=five.widthControl?"":"none";
@@ -418,7 +428,7 @@ function syncMultiLayoutUi() {
   if (widthLabel) widthLabel.textContent=multiLayout5==="fiveHeroCenter"?"Ширина центрального кадра":"Ширина главного слева";
   document.querySelectorAll("[data-multi-layout]").forEach(button=>{
     const id=button.getAttribute("data-multi-layout");
-    const active=id===multiLayout5 || id===multiLayout6;
+    const active=id===multiLayout4 || id===multiLayout5 || id===multiLayout6;
     button.classList.toggle("is-active",active);
     button.setAttribute("aria-pressed",String(active));
   });
@@ -426,8 +436,9 @@ function syncMultiLayoutUi() {
 
 function selectMultiLayout(layout) {
   const definition=getMultiLayout(layout);
-  if (!definition) return;
-  if (definition.count===5) multiLayout5=layout;
+  if (layout==="quad" || definition?.count===4) multiLayout4=layout;
+  else if (!definition) return;
+  else if (definition.count===5) multiLayout5=layout;
   else multiLayout6=layout;
   syncMultiLayoutUi();
   saveSettings();
@@ -555,6 +566,7 @@ function syncPasteHint() {
 }
 
 loadSettings();
+slider4V.paint(); slider4H.paint();
 slider5V.paint(); slider5H.paint(); slider6H.paint();
 loadClipboard();
 syncGapUi();
@@ -1894,7 +1906,7 @@ function detectLayoutFromCrops(crops) {
     if (isFullHeightCrop(c)) return "tripleRight";
     return "triple";
   }
-  if (list.length === 4) return "quad";
+  if (list.length === 4) return inferMultiCrops(list)?.layout || "quad";
   return null;
 }
 
@@ -1921,7 +1933,8 @@ function inferBarsFromCrops(layout, crops, size) {
     const gapFromH=inferGapPxFromPercent(inferred.gapH,size && size.height);
     const result={layout,gapPx:gapFromW!=null&&gapFromH!=null?Math.round((gapFromW+gapFromH)/2):gapFromW!=null?gapFromW:gapFromH,
       note:`${multi.name} · H ${roundBar(inferred.barH)}%`};
-    if (multi.count===5) { result.bar5H=inferred.barH; if(inferred.barV!=null)result.bar5V=inferred.barV; }
+    if (multi.count===4) result.bar4H=inferred.barH;
+    else if (multi.count===5) { result.bar5H=inferred.barH; if(inferred.barV!=null)result.bar5V=inferred.barV; }
     else result.bar6H=inferred.barH;
     return result;
   }
@@ -3338,7 +3351,7 @@ function resolveLayoutForClipCount(clipCount) {
   }
   if (clipCount === 2) return "vertical2";
   if (clipCount === 3) return "triple";
-  if (clipCount === 4) return "quad";
+  if (clipCount === 4) return multiLayout4;
   if (clipCount === 5) return multiLayout5;
   if (clipCount === 6) return multiLayout6;
   return null;
@@ -3349,7 +3362,7 @@ function buildCropsForLayout(layout, size) {
   const gapH = (gapPx / size.height) * 100;
   const multi=getMultiLayout(layout);
   if (multi) {
-    const h=multi.count===5?bar5H:bar6H;
+    const h=multi.count===4?bar4H:multi.count===5?bar5H:bar6H;
     return {crops:buildMultiCrops(layout,bar5V,h,gapW,gapH),
       summary:`${multi.widthControl?`ширина главного ${bar5V.toFixed(1)}% · `:""}H ${h.toFixed(1)}%`};
   }
@@ -3426,7 +3439,7 @@ async function getProjectContext() {
 
 async function applyLayout(layout) {
   setStatus("Применяю раскладку…");
-  if (getMultiLayout(layout)) {
+  if (layout==="quad" || getMultiLayout(layout)) {
     selectMultiLayout(layout);
     setActiveCount(layoutClipCount(layout));
   }
