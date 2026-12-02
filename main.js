@@ -1855,7 +1855,7 @@ function cropEdgeSum(c) {
 function cropsLookBlank(crops) {
   const list = (crops || []).filter(Boolean);
   if (!list.length) return true;
-  return list.every((c) => cropEdgeSum(c) < 0.75);
+  return list.every((c) => cropEdgeSum(c) < 0.0001);
 }
 
 /** Горизонтальные полосы стека (верх/низ crop, left/right ≈ 0). */
@@ -1866,7 +1866,7 @@ function cropsLookLikeStack(crops) {
     (c) =>
       Math.abs(Number(c.left) || 0) < 0.5 &&
       Math.abs(Number(c.right) || 0) < 0.5 &&
-      cropEdgeSum(c) > 0.75
+      cropEdgeSum(c) > 0.0001
   );
 }
 
@@ -1876,6 +1876,11 @@ function detectLayoutFromCrops(crops) {
   // Стеки / пустой crop не принимать за «три в ряд» — иначе offset улетает в 95%
   if (cropsLookBlank(list)) return null;
   if (list.length === 5 || list.length === 6) return inferMultiCrops(list)?.layout || null;
+  // A full-frame top/bottom split also has full-width crops, like Motion
+  // stacks. Its non-overlapping bands distinguish it from clip-local masks.
+  if (list.length===2 && list.every(isFullWidthCrop) &&
+      nearlyZero(list[0].top,0.12) && nearlyZero(list[1].bottom,0.12) &&
+      list[1].top-(100-list[0].bottom)>=-0.05) return "horizontal2";
   if (cropsLookLikeStack(list)) {
     if (list.length === 2) return "stack2";
     if (list.length === 3) return "stack3";
@@ -1906,7 +1911,21 @@ function detectLayoutFromCrops(crops) {
     if (isFullHeightCrop(c)) return "tripleRight";
     return "triple";
   }
-  if (list.length === 4) return inferMultiCrops(list)?.layout || "quad";
+  if (list.length === 4) {
+    const multi=inferMultiCrops(list);
+    if (multi) return multi.layout;
+    const [a,b,c,d]=list;
+    const near=(x,y)=>Math.abs(x-y)<=0.12;
+    // Four clips alone do not imply a 2×2 grid: verify every outer edge,
+    // shared divider and gap before assigning the preset name.
+    const quad=near(a.left,0)&&near(a.top,0)&&near(b.top,0)&&near(b.right,0)&&
+      near(c.left,0)&&near(c.bottom,0)&&near(d.right,0)&&near(d.bottom,0)&&
+      near(a.right,c.right)&&near(b.left,d.left)&&near(a.bottom,b.bottom)&&near(c.top,d.top)&&
+      b.left-(100-a.right)>=-0.05&&c.top-(100-a.bottom)>=-0.05&&
+      list.every(crop=>[crop.left,crop.top,crop.right,crop.bottom].every(Number.isFinite)&&
+        crop.left+crop.right<100&&crop.top+crop.bottom<100);
+    return quad?"quad":null;
+  }
   return null;
 }
 
@@ -2078,8 +2097,7 @@ function inferBarsFromCrops(layout, crops, size) {
 
 function syncBarsFromCrops(crops, size) {
   if (!crops || !crops.length || crops.some((c) => !c)) return null;
-  // Стеки: не выводить offset из Crop-маски (иначе «три в ряд» → 95%)
-  if (isStackLayout(lastLayout) && crops.length <= 4) return null;
+  // Decide from the selected crops, never from a previous selection's layout.
   if (cropsLookBlank(crops)) return null;
 
   const layout = detectLayoutFromCrops(crops);
@@ -3289,6 +3307,8 @@ async function setCropValuesOnClip(project, trackItem, cropValues) {
 function describeLayout(layout) {
   const multi=getMultiLayout(layout);
   if (multi) return multi.name;
+  const custom=/^custom([2-6])$/.exec(layout);
+  if (custom) return "произвольная раскладка";
   if (layout === "vertical2") return "вертикальный сплит";
   if (layout === "horizontal2") return "горизонтальный сплит";
   if (layout === "stack2") return "стек 2 (верх/низ)";
@@ -3306,6 +3326,8 @@ function describeLayout(layout) {
 function layoutClipCount(layout) {
   const multi=getMultiLayout(layout);
   if (multi) return multi.count;
+  const custom=/^custom([2-6])$/.exec(layout);
+  if (custom) return Number(custom[1]);
   if (
     layout === "triple" ||
     layout === "tripleLeft" ||
@@ -3652,17 +3674,27 @@ async function copySplit() {
     return;
   }
 
-  // New 5/6-screen presets preserve their panel count when extras are selected.
-  const knownMulti=getMultiLayout(lastLayout);
-  const take=knownMulti && selected.length>=knownMulti.count ? knownMulti.count : Math.min(selected.length,6);
-  const clips = selected.slice(0, take);
-
   const size = await getSequenceSize(sequence);
+  const candidates=selected.slice(0,6);
   const crops = [];
+  for (const clip of candidates) {
+    try { crops.push(await readCropValues(clip,project,sequence)); }
+    catch (_) { crops.push(null); }
+  }
+  // A complete 4/5/6-screen geometry identifies its own panel count, even
+  // when lower extra clips are selected. Stale UI state must not truncate it.
+  let detected=null;
+  let take=candidates.length;
+  for (let count=candidates.length;count>=4;count-=1) {
+    const inferred=inferMultiCrops(crops.slice(0,count));
+    if (inferred) { detected=inferred.layout; take=count; break; }
+  }
+  const clips=candidates.slice(0,take);
+  const copiedCrops=crops.slice(0,take);
   const panels = [];
 
   for (let i = 0; i < clips.length; i += 1) {
-    const crop = await readCropValues(clips[i], project, sequence);
+    const crop = copiedCrops[i];
     if (!crop) {
       setStatus(
         `На клипе #${i + 1} нет Crop. Сначала примени раскладку, потом копируй.`,
@@ -3670,8 +3702,6 @@ async function copySplit() {
       );
       return;
     }
-    crops.push(crop);
-
     let transform = null;
     try {
       const state = await readTransformState(clips[i], project, sequence);
@@ -3690,15 +3720,13 @@ async function copySplit() {
     });
   }
 
-  const layout =
-    detectLayoutFromCrops(crops) ||
-    lastLayout ||
-    resolveLayoutForClipCount(panels.length);
+  const layout=detected || detectLayoutFromCrops(copiedCrops);
+  const clipboardLayout=layout || `custom${panels.length}`;
 
-  syncBarsFromCrops(crops, size);
+  syncBarsFromCrops(copiedCrops, size);
 
   splitClipboard = {
-    layout: layout || `custom${panels.length}`,
+    layout: clipboardLayout,
     gapPx,
     panels,
   };
@@ -3706,11 +3734,11 @@ async function copySplit() {
   syncPasteHint();
 
   const withTf = panels.filter((p) => p.transform).length;
-  lastLayout = layout || lastLayout;
-  if (layout) setActiveCount(layoutClipCount(layout));
+  lastLayout = layout;
+  setActiveCount(panels.length);
 
   setStatus(
-    `Скопировано: ${describeLayout(layout) || `${panels.length} панели`}.\n` +
+    `Скопировано: ${describeLayout(clipboardLayout)}.\n` +
       `${panels.length} клип(ов), Transform ${withTf}/${panels.length}.\n` +
       `Выдели другую стопку и нажми «Вставить сплит».`,
     "ok"
