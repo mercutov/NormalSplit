@@ -4,7 +4,7 @@
  **************************************************************************/
 
 const ppro = require("premierepro");
-const { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+const { buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
   getMultiLayout, buildMultiCrops, inferMultiCrops } = require("./split-layouts.js");
 
 const GAP_PX_DEFAULT = 10;
@@ -90,6 +90,9 @@ let contentOrient = "landscape";
 let bar2 = 50;
 let bar3V = 50;
 let bar3H = 50;
+let bar3Center = 100/3;
+let layout3 = "triple";
+const TRIPLE_LAYOUTS = ["triple","tripleLeft","tripleRight","tripleTop","tripleBottom"];
 let bar4V = 50;
 let bar4H = 50;
 let bar5V = 50;
@@ -123,6 +126,8 @@ function loadSettings() {
     if (data && Number.isFinite(Number(data.bar3V))) bar3V = Number(data.bar3V);
     else if (data && Number.isFinite(Number(data.bar3))) bar3V = Number(data.bar3);
     if (data && Number.isFinite(Number(data.bar3H))) bar3H = Number(data.bar3H);
+    if (data && Number.isFinite(Number(data.bar3Center))) bar3Center = clamp(Number(data.bar3Center),5,95);
+    if (data && TRIPLE_LAYOUTS.includes(data.layout3)) layout3 = data.layout3;
     if (data && Number.isFinite(Number(data.bar4V))) bar4V = Number(data.bar4V);
     if (data && Number.isFinite(Number(data.bar4H))) bar4H = Number(data.bar4H);
     if (data && Number.isFinite(Number(data.bar5V))) bar5V = clamp(Number(data.bar5V),20,80);
@@ -147,6 +152,7 @@ function saveSettings() {
         bar2,
         bar3V,
         bar3H,
+        bar3Center, layout3,
         bar4V,
         bar4H,
         bar5V, bar5H, bar6H, multiLayout4, multiLayout5, multiLayout6,
@@ -219,10 +225,9 @@ function syncOrientationUi() {
     );
   });
   const label2 = document.getElementById("barLabel2");
-  const label3V = document.getElementById("barLabel3V");
   const label4V = document.getElementById("barLabel4V");
   if (label2) label2.textContent = "Разделитель";
-  if (label3V) label3V.textContent = "Вертикальный разделитель";
+  syncTripleLayoutUi();
   if (label4V) label4V.textContent = "Вертикальный разделитель";
 }
 
@@ -362,9 +367,10 @@ const slider3V = createPercentSlider({
   thumbEl: document.getElementById("barThumb3V"),
   numEl: document.getElementById("barNum3V"),
   valueEl: document.getElementById("barValue3V"),
-  getValue: () => bar3V,
+  getValue: () => layout3==="triple"?bar3Center:bar3V,
   setValue: (v) => {
-    bar3V = v;
+    if (layout3==="triple") bar3Center = v;
+    else bar3V = v;
   },
 });
 const slider3H = createPercentSlider({
@@ -412,7 +418,34 @@ const slider5V=createMultiSlider("5V",()=>bar5V,v=>{bar5V=v;});
 const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
 const slider6H=createMultiSlider("6H",()=>bar6H,v=>{bar6H=v;});
 
+function syncTripleLayoutUi() {
+  const isTriple=layout3==="triple";
+  const label=isTriple?"Ширина центрального окна":"Вертикальный разделитель";
+  document.getElementById("barLabel3V").textContent=label;
+  document.getElementById("barTrack3V").setAttribute("aria-label",label);
+  document.getElementById("barNum3V").setAttribute("aria-label",`${label} в процентах`);
+  document.getElementById("blockBar3H").style.display=isTriple?"none":"";
+  document.getElementById("layout3Hint").textContent=isTriple?
+    "Ширина центра — 5–95% от ширины без зазоров. Боковые окна равны; 33,3% — три равных окна.":
+    "Вертикальный разделитель меняет ширину окон; горизонтальный — высоту пары.";
+  const buttons={triple:"btnTriple",tripleLeft:"btnTripleLeft",tripleRight:"btnTripleRight",tripleTop:"btnTripleTop",tripleBottom:"btnTripleBottom"};
+  for (const [layout,id]of Object.entries(buttons)) {
+    const button=document.getElementById(id);
+    button.classList.toggle("is-active",layout===layout3);
+    button.setAttribute("aria-pressed",String(layout===layout3));
+  }
+  slider3V.paint();
+}
+
+function selectTripleLayout(layout) {
+  if (!TRIPLE_LAYOUTS.includes(layout)) return;
+  layout3=layout;
+  syncTripleLayoutUi();
+  saveSettings();
+}
+
 function syncMultiLayoutUi() {
+  syncTripleLayoutUi();
   const four=getMultiLayout(multiLayout4);
   const fourWidthBlock=document.getElementById("blockBar4V");
   if (fourWidthBlock) fourWidthBlock.style.display=four?"none":"";
@@ -566,6 +599,7 @@ function syncPasteHint() {
 }
 
 loadSettings();
+slider3V.paint(); slider3H.paint();
 slider4V.paint(); slider4H.paint();
 slider5V.paint(); slider5H.paint(); slider6H.paint();
 loadClipboard();
@@ -1537,37 +1571,8 @@ function buildHorizontalCrops(barPercent, gapPercent) {
   ];
 }
 
-function buildTripleCrops(barPercent, gapPercent) {
-  const usable = 100 - 2 * gapPercent;
-  const base = usable / 3;
-  const offset = ((barPercent - 50) / 50) * (base * 0.45);
-
-  let leftW = base + offset;
-  let rightW = base - offset;
-  let midW = base;
-
-  const minW = Math.max(8, base * 0.35);
-  if (leftW < minW) {
-    midW -= minW - leftW;
-    leftW = minW;
-  }
-  if (rightW < minW) {
-    midW -= minW - rightW;
-    rightW = minW;
-  }
-
-  const x0 = 0;
-  const x1 = leftW;
-  const x2 = x1 + gapPercent;
-  const x3 = x2 + midW;
-  const x4 = x3 + gapPercent;
-  const x5 = 100;
-
-  return [
-    { left: x0, top: 0, right: 100 - x1, bottom: 0 },
-    { left: x2, top: 0, right: 100 - x3, bottom: 0 },
-    { left: x4, top: 0, right: 100 - x5, bottom: 0 },
-  ];
+function buildTripleCrops(centerWidth, gapPercent) {
+  return buildVerticalTriple(centerWidth,gapPercent);
 }
 
 /** 1 вертикаль слева + 2 горизонтали справа. Клипы: слева, справа-верх, справа-низ */
@@ -1997,20 +2002,14 @@ function inferBarsFromCrops(layout, crops, size) {
     };
   }
 
-  if (layout === "triple" && c.length >= 1) {
-    const leftW = 100 - c[0].right;
-    let gapPct = 0;
-    if (c.length >= 2) gapPct = Math.max(0, c[1].left - leftW);
-    const usable = Math.max(1, 100 - 2 * gapPct);
-    const base = usable / 3;
-    const offset = leftW - base;
-    const denom = base * 0.45 || 1;
-    const bar = 50 + (50 * offset) / denom;
+  if (layout === "triple" && c.length === 3) {
+    const inferred=inferVerticalTriple(c);
+    if (!inferred) return null;
     return {
       layout,
-      bar3V: bar,
-      gapPx: inferGapPxFromPercent(gapPct, size && size.width),
-      note: `offset ${roundBar(bar)}%`,
+      bar3Center: inferred.centerWidth,
+      gapPx: inferGapPxFromPercent(inferred.gapW, size && size.width),
+      note: `ширина центра ${roundBar(inferred.centerWidth)}%`,
     };
   }
 
@@ -2104,6 +2103,7 @@ function syncBarsFromCrops(crops, size) {
   if (!layout || isStackLayout(layout)) return null;
   const inferred = inferBarsFromCrops(layout, crops, size);
   if (!inferred) return null;
+  selectTripleLayout(layout);
 
   if (inferred.bar2 != null) {
     bar2 = roundBar(inferred.bar2);
@@ -2116,6 +2116,10 @@ function syncBarsFromCrops(crops, size) {
   if (inferred.bar3H != null) {
     bar3H = roundBar(inferred.bar3H);
     slider3H.paint();
+  }
+  if (inferred.bar3Center != null) {
+    bar3Center = clamp(inferred.bar3Center,5,95);
+    slider3V.paint();
   }
   if (inferred.bar4V != null) {
     bar4V = roundBar(inferred.bar4V);
@@ -3372,7 +3376,7 @@ function resolveLayoutForClipCount(clipCount) {
     return null;
   }
   if (clipCount === 2) return "vertical2";
-  if (clipCount === 3) return "triple";
+  if (clipCount === 3) return layout3;
   if (clipCount === 4) return multiLayout4;
   if (clipCount === 5) return multiLayout5;
   if (clipCount === 6) return multiLayout6;
@@ -3414,8 +3418,8 @@ function buildCropsForLayout(layout, size) {
   }
   if (layout === "triple") {
     return {
-      crops: buildTripleCrops(bar3V, gapW),
-      summary: `offset ${bar3V.toFixed(1)}%`,
+      crops: buildTripleCrops(bar3Center, gapW),
+      summary: `ширина центра ${bar3Center.toFixed(1)}% · боковые равны`,
     };
   }
   if (layout === "tripleLeft") {
@@ -3461,6 +3465,7 @@ async function getProjectContext() {
 
 async function applyLayout(layout) {
   setStatus("Применяю раскладку…");
+  selectTripleLayout(layout);
   if (layout==="quad" || getMultiLayout(layout)) {
     selectMultiLayout(layout);
     setActiveCount(layoutClipCount(layout));

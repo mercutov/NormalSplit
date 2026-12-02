@@ -6,6 +6,31 @@ function boundary(value, gap) {
   return Math.max(Math.max(5, half + 1), Math.min(Math.min(95, 99 - half), value));
 }
 
+// Width is a share of the usable frame after subtracting both vertical gaps.
+// One third keeps all three windows equal, independently of resolution/gap.
+function buildVerticalTriple(centerWidth, gapW) {
+  if (![centerWidth,gapW].every(Number.isFinite) || gapW < 0 || gapW >= 50) throw new Error("Некорректные параметры трёх вертикальных окон");
+  const usable=100-2*gapW;
+  const middle=usable*Math.max(5,Math.min(95,centerWidth))/100;
+  const side=(usable-middle)/2;
+  return [cropRect(0,0,side,100),cropRect(side+gapW,0,side+gapW+middle,100),cropRect(100-side,0,100,100)];
+}
+
+function inferVerticalTriple(crops) {
+  if (!Array.isArray(crops) || crops.length!==3 || crops.some(c=>!c || ![c.left,c.top,c.right,c.bottom].every(Number.isFinite))) return null;
+  const near=(a,b)=>Math.abs(a-b)<=0.12;
+  const [a,b,c]=crops;
+  if (!crops.every(c=>near(c.top,0)&&near(c.bottom,0)&&c.left>=-0.05&&c.right>=-0.05&&c.left+c.right<100) || !near(a.left,0) || !near(c.right,0)) return null;
+  const firstGap=b.left-(100-a.right);
+  const secondGap=c.left-(100-b.right);
+  if (firstGap < -0.05 || secondGap < -0.05 || !near(firstGap,secondGap)) return null;
+  const gapW=Math.max(0,(firstGap+secondGap)/2);
+  const usable=100-2*gapW;
+  if (usable<=0) return null;
+  // Read legacy asymmetric triples as well; copying retains their exact masks.
+  return {centerWidth:(100-b.left-b.right)/usable*100,gapW};
+}
+
 function buildHorizontalTriple(layout, barV, barH, gapW, gapH) {
   if (layout !== "tripleTop" && layout !== "tripleBottom") {
     throw new Error(`Unknown horizontal triple: ${layout}`);
@@ -159,5 +184,5 @@ function inferMultiCrops(crops) {
   return null;
 }
 
-module.exports = { buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+module.exports = { buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
   MULTI_LAYOUTS, getMultiLayout, buildMultiCrops, inferMultiCrops };

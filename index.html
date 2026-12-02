@@ -63,8 +63,8 @@
       <!-- 3 кадра -->
       <div class="count-page" data-count-page="3">
         <section class="block mode-landscape">
-          <div class="label"><span id="barLabel3V">Вертикальный разделитель</span>: <span id="barValue3V">50.0</span>%</div>
-          <div id="barTrack3V" class="bar-track" tabindex="0">
+          <div class="label"><span id="barLabel3V">Ширина центрального окна</span>: <span id="barValue3V">33.3</span>%</div>
+          <div id="barTrack3V" class="bar-track" tabindex="0" role="slider" aria-label="Ширина центрального окна" aria-valuemin="5" aria-valuemax="95">
             <div id="barFill3V" class="bar-fill"></div>
             <div id="barThumb3V" class="bar-thumb"></div>
           </div>
@@ -83,8 +83,8 @@
             <input id="barNum3H" type="text" inputmode="decimal" autocomplete="off" value="50" />
             <span class="meta">%</span>
           </div>
-          <p class="meta">Для «три в ряд» — только вертикальный (смещение). Зазор: <strong class="gapLabel">10 px</strong></p>
         </section>
+        <p class="meta mode-landscape"><span id="layout3Hint">Боковые окна равны.</span> Зазор: <strong class="gapLabel">10 px</strong>.</p>
         <p class="meta mode-portrait" id="metaStack3">Три равные полосы, равные щели. Зазор: <strong class="gapLabel">10 px</strong> (0 = встык).</p>
         <section class="block layouts" aria-label="Раскладки на 3">
           <div id="btnTriple" class="btn-layout mode-landscape" role="button" tabindex="0" title="Три в ряд: слева → центр → справа" aria-label="Три в ряд">
@@ -226,7 +226,7 @@
 
     <section id="pageSettings" class="page">
       <section class="block update-block">
-        <div class="label">Обновления · версия <span id="pluginVersion">0.7.4</span></div>
+        <div class="label">Обновления · версия <span id="pluginVersion">0.7.5</span></div>
         <label class="update-auto"><input id="autoCheckUpdates" type="checkbox" checked /> Проверять обновления автоматически</label>
         <p id="updateStatus" class="meta" role="status">Обновления из GitHub. Установка — после закрытия Premiere.</p>
         <div class="bar-row">

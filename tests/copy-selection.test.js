@@ -64,6 +64,7 @@ test('legacy presets keep the current selection size after a multi-screen preset
     quad:[rect(0,0,49,42),rect(51,0,100,42),rect(0,44,49,100),rect(51,44,100,100)],
     vertical2:[rect(0,0,49,100),rect(51,0,100,100)],
     horizontal2:[rect(0,0,100,42),rect(0,44,100,100)],
+    triple:geometry.buildVerticalTriple(62.5,1),
     tripleTop:geometry.buildHorizontalTriple('tripleTop',50,43,1,1),
     tripleBottom:geometry.buildHorizontalTriple('tripleBottom',50,43,1,1),
     stack2:[rect(0,0,100,99.5),rect(0,.5,100,100)],
