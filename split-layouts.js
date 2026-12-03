@@ -90,7 +90,7 @@ const MULTI_LAYOUTS = Object.freeze({
     labels:["Главный слева", "Справа верх слева", "Справа верх справа", "Справа низ слева", "Справа низ справа"] },
   fiveHeroCenter: { count:5, name:"главный по центру + 4", widthControl:true,
     labels:["Главный по центру", "Слева сверху", "Справа сверху", "Слева снизу", "Справа снизу"] },
-  fiveRows: { count:5, name:"3 сверху + 2 снизу", widthControl:false,
+  fiveRows: { count:5, name:"3 сверху + 2 снизу", widthControl:true,
     labels:["Сверху слева", "Сверху центр", "Сверху справа", "Снизу слева", "Снизу справа"] },
   sixGrid: { count:6, name:"сетка 3×2", widthControl:false,
     labels:["Сверху слева", "Сверху центр", "Сверху справа", "Снизу слева", "Снизу центр", "Снизу справа"] },
@@ -148,8 +148,12 @@ function buildMultiCrops(layout, barV, barH, gapW, gapH) {
       cropRect(0,bottomStart,leftSeam-gapW/2,100),
       cropRect(rightSeam+gapW/2,bottomStart,100,100)];
   }
+  if (layout === "fiveRows") {
+    const top=buildVerticalTriple(barV,gapW).map(crop=>({...crop,bottom:100-topEnd}));
+    return [...top,...equalRow(2,0,100,bottomStart,100,gapW)];
+  }
   const topCount=layout === "sixRows" ? 2 : 3;
-  const bottomCount=layout === "fiveRows" ? 2 : layout === "sixRows" ? 4 : 3;
+  const bottomCount=layout === "sixRows" ? 4 : 3;
   return [...equalRow(topCount,0,100,0,topEnd,gapW), ...equalRow(bottomCount,0,100,bottomStart,100,gapW)];
 }
 
@@ -160,6 +164,7 @@ function inferMultiCrops(crops) {
   const endX=i=>100-crops[i].right;
   const endY=i=>100-crops[i].bottom;
   const row=(top,bottom)=>({barH:(endY(top)+crops[bottom].top)/2, gapH:crops[bottom].top-endY(top)});
+  const topTriple=crops.length===5?inferVerticalTriple(crops.slice(0,3).map(crop=>({...crop,top:0,bottom:0}))):null;
   const columns=crops.length===4 ? crops.slice(0,3).sort((a,b)=>a.left-b.left) : null;
   const candidates=crops.length===4 ? ["fourStackRight","fourStackLeft","fourStackCenter"].map(layout=>({
     layout,barV:null,gapW:columns[1].left-(100-columns[0].right),...row(2,3),
@@ -168,7 +173,7 @@ function inferMultiCrops(crops) {
     {layout:"fiveHeroCenter",
       barV:(endX(0)+crops[2].left-endX(1)-crops[0].left)/2,
       gapW:(crops[0].left-endX(1)+crops[2].left-endX(0))/2,...row(1,3)},
-    {layout:"fiveRows",barV:null,gapW:crops[1].left-endX(0),...row(0,3)},
+    {layout:"fiveRows",barV:topTriple?topTriple.centerWidth:NaN,gapW:topTriple?topTriple.gapW:NaN,...row(0,3)},
   ] : [
     {layout:"sixGrid",barV:null,gapW:crops[1].left-endX(0),...row(0,3)},
     {layout:"sixRows",barV:null,gapW:crops[1].left-endX(0),...row(0,2)},

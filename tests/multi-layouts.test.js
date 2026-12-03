@@ -83,3 +83,29 @@ test("four-screen columns: full divider range, track order and custom-mask rejec
   assert.equal(inferMultiCrops([rect(0,0,49,49),rect(51,0,100,49),rect(0,51,49,100),rect(51,51,100,100)]),null);
   assert.equal(inferMultiCrops([0,25,50,75].map(y=>rect(0,y,100,y+25))),null);
 });
+
+test("fiveRows: upper center width changes symmetrically and keeps the lower row fixed",()=>{
+  for(const [width,height]of [[320,240],[1920,1080],[3840,2160]]){
+    for(const gap of [0,10,40])for(const center of [5,17.5,100/3,50,62.5,95])for(const h of [20,43,80]){
+      const gw=gap/width*100,gh=gap/height*100;
+      const crops=buildMultiCrops("fiveRows",center,h,gw,gh),boxes=crops.map(box);
+      near(boxes[0].w,boxes[2].w);
+      near(boxes[1].x+boxes[1].w/2,50);
+      near(boxes[1].w,(100-2*gw)*center/100);
+      near(boxes[1].x-boxes[0].w,gw);
+      near(boxes[2].x-boxes[1].x-boxes[1].w,gw);
+      boxes.slice(0,3).forEach(b=>{near(b.y,0);near(b.h,h-gh/2);});
+      near(boxes[3].x,0);near(boxes[4].x,(100+gw)/2);
+      boxes.slice(3).forEach(b=>{near(b.y,h+gh/2);near(b.w,(100-gw)/2);near(b.h,100-h-gh/2);});
+      const read=inferMultiCrops(crops);
+      assert.equal(read.layout,"fiveRows");near(read.barV,center);near(read.barH,h);near(read.gapW,gw);near(read.gapH,gh);
+      const rounded=crops.map(c=>Object.fromEntries(Object.entries(c).map(([k,v])=>[k,Math.round(v*100)/100])));
+      const roundedRead=inferMultiCrops(rounded);
+      assert.equal(roundedRead?.layout,"fiveRows");assert.ok(Math.abs(roundedRead.barV-center)<.05);
+      if(center===100/3)near(boxes[0].w,boxes[1].w);
+    }
+  }
+  const asymmetric=buildMultiCrops("fiveRows",50,50,1,1);
+  asymmetric[0].right+=1;asymmetric[1].left-=1;
+  assert.equal(inferMultiCrops(asymmetric),null);
+});

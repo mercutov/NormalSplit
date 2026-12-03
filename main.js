@@ -97,6 +97,7 @@ let bar4V = 50;
 let bar4H = 50;
 let bar5V = 50;
 let bar5H = 50;
+let bar5TopCenter = 100/3;
 let bar6H = 50;
 let multiLayout4 = "quad";
 let multiLayout5 = "fiveHeroLeft";
@@ -132,6 +133,7 @@ function loadSettings() {
     if (data && Number.isFinite(Number(data.bar4H))) bar4H = Number(data.bar4H);
     if (data && Number.isFinite(Number(data.bar5V))) bar5V = clamp(Number(data.bar5V),20,80);
     if (data && Number.isFinite(Number(data.bar5H))) bar5H = clamp(Number(data.bar5H),20,80);
+    if (data && Number.isFinite(Number(data.bar5TopCenter))) bar5TopCenter = clamp(Number(data.bar5TopCenter),5,95);
     if (data && Number.isFinite(Number(data.bar6H))) bar6H = clamp(Number(data.bar6H),20,80);
     if (data && (data.multiLayout4 === "quad" || getMultiLayout(data.multiLayout4)?.count === 4)) multiLayout4 = data.multiLayout4;
     if (data && getMultiLayout(data.multiLayout5)?.count === 5) multiLayout5 = data.multiLayout5;
@@ -155,7 +157,7 @@ function saveSettings() {
         bar3Center, layout3,
         bar4V,
         bar4H,
-        bar5V, bar5H, bar6H, multiLayout4, multiLayout5, multiLayout6,
+        bar5V, bar5H, bar5TopCenter, bar6H, multiLayout4, multiLayout5, multiLayout6,
       })
     );
   } catch (_) {
@@ -407,15 +409,16 @@ const slider4H = createPercentSlider({
   },
 });
 
-function createMultiSlider(suffix,getValue,setValue) {
+function createMultiSlider(suffix,getValue,setValue,min=20,max=80) {
   return createPercentSlider({
     trackEl:document.getElementById(`barTrack${suffix}`),fillEl:document.getElementById(`barFill${suffix}`),
     thumbEl:document.getElementById(`barThumb${suffix}`),numEl:document.getElementById(`barNum${suffix}`),
-    valueEl:document.getElementById(`barValue${suffix}`),getValue,setValue,min:20,max:80,
+    valueEl:document.getElementById(`barValue${suffix}`),getValue,setValue,min,max,
   });
 }
 const slider5V=createMultiSlider("5V",()=>bar5V,v=>{bar5V=v;});
 const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
+const slider5TopCenter=createMultiSlider("5TopCenter",()=>bar5TopCenter,v=>{bar5TopCenter=v;},5,95);
 const slider6H=createMultiSlider("6H",()=>bar6H,v=>{bar6H=v;});
 
 function syncTripleLayoutUi() {
@@ -456,7 +459,8 @@ function syncMultiLayoutUi() {
   quadButton.setAttribute("aria-pressed",String(!four));
   const five=getMultiLayout(multiLayout5);
   const widthBlock=document.getElementById("blockBar5V");
-  if (widthBlock) widthBlock.style.display=five.widthControl?"":"none";
+  if (widthBlock) widthBlock.style.display=five.widthControl&&multiLayout5!=="fiveRows"?"":"none";
+  document.getElementById("blockBar5TopCenter").style.display=multiLayout5==="fiveRows"?"":"none";
   const widthLabel=document.getElementById("barLabel5V");
   if (widthLabel) widthLabel.textContent=multiLayout5==="fiveHeroCenter"?"Ширина центрального кадра":"Ширина главного слева";
   document.querySelectorAll("[data-multi-layout]").forEach(button=>{
@@ -601,7 +605,7 @@ function syncPasteHint() {
 loadSettings();
 slider3V.paint(); slider3H.paint();
 slider4V.paint(); slider4H.paint();
-slider5V.paint(); slider5H.paint(); slider6H.paint();
+slider5V.paint(); slider5H.paint(); slider5TopCenter.paint(); slider6H.paint();
 loadClipboard();
 syncGapUi();
 setActiveCount(activeCount);
@@ -1958,7 +1962,13 @@ function inferBarsFromCrops(layout, crops, size) {
     const result={layout,gapPx:gapFromW!=null&&gapFromH!=null?Math.round((gapFromW+gapFromH)/2):gapFromW!=null?gapFromW:gapFromH,
       note:`${multi.name} · H ${roundBar(inferred.barH)}%`};
     if (multi.count===4) result.bar4H=inferred.barH;
-    else if (multi.count===5) { result.bar5H=inferred.barH; if(inferred.barV!=null)result.bar5V=inferred.barV; }
+    else if (multi.count===5) {
+      result.bar5H=inferred.barH;
+      if(inferred.barV!=null) {
+        if(layout==="fiveRows") result.bar5TopCenter=inferred.barV;
+        else result.bar5V=inferred.barV;
+      }
+    }
     else result.bar6H=inferred.barH;
     return result;
   }
@@ -2131,6 +2141,7 @@ function syncBarsFromCrops(crops, size) {
   }
   if (inferred.bar5V != null) { bar5V=inferred.bar5V; slider5V.paint(); }
   if (inferred.bar5H != null) { bar5H=inferred.bar5H; slider5H.paint(); }
+  if (inferred.bar5TopCenter != null) { bar5TopCenter=inferred.bar5TopCenter; slider5TopCenter.paint(); }
   if (inferred.bar6H != null) { bar6H=inferred.bar6H; slider6H.paint(); }
   selectMultiLayout(layout);
   if (inferred.gapPx != null && Number.isFinite(inferred.gapPx)) {
@@ -3389,8 +3400,10 @@ function buildCropsForLayout(layout, size) {
   const multi=getMultiLayout(layout);
   if (multi) {
     const h=multi.count===4?bar4H:multi.count===5?bar5H:bar6H;
-    return {crops:buildMultiCrops(layout,bar5V,h,gapW,gapH),
-      summary:`${multi.widthControl?`ширина главного ${bar5V.toFixed(1)}% · `:""}H ${h.toFixed(1)}%`};
+    const v=layout==="fiveRows"?bar5TopCenter:bar5V;
+    const widthName=layout==="fiveRows"?"ширина верхнего центра":"ширина главного";
+    return {crops:buildMultiCrops(layout,v,h,gapW,gapH),
+      summary:`${multi.widthControl?`${widthName} ${v.toFixed(1)}% · `:""}H ${h.toFixed(1)}%`};
   }
 
   if (layout === "vertical2") {
