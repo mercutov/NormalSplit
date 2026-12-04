@@ -95,6 +95,7 @@ let layout3 = "triple";
 const TRIPLE_LAYOUTS = ["triple","tripleLeft","tripleRight","tripleTop","tripleBottom"];
 let bar4V = 50;
 let bar4H = 50;
+let bar4Center = 100/3;
 let bar5V = 50;
 let bar5H = 50;
 let bar5TopCenter = 100/3;
@@ -131,6 +132,7 @@ function loadSettings() {
     if (data && TRIPLE_LAYOUTS.includes(data.layout3)) layout3 = data.layout3;
     if (data && Number.isFinite(Number(data.bar4V))) bar4V = Number(data.bar4V);
     if (data && Number.isFinite(Number(data.bar4H))) bar4H = Number(data.bar4H);
+    if (data && Number.isFinite(Number(data.bar4Center))) bar4Center = clamp(Number(data.bar4Center),5,95);
     if (data && Number.isFinite(Number(data.bar5V))) bar5V = clamp(Number(data.bar5V),20,80);
     if (data && Number.isFinite(Number(data.bar5H))) bar5H = clamp(Number(data.bar5H),20,80);
     if (data && Number.isFinite(Number(data.bar5TopCenter))) bar5TopCenter = clamp(Number(data.bar5TopCenter),5,95);
@@ -157,6 +159,7 @@ function saveSettings() {
         bar3Center, layout3,
         bar4V,
         bar4H,
+        bar4Center,
         bar5V, bar5H, bar5TopCenter, bar6H, multiLayout4, multiLayout5, multiLayout6,
       })
     );
@@ -417,6 +420,7 @@ function createMultiSlider(suffix,getValue,setValue,min=20,max=80) {
   });
 }
 const slider5V=createMultiSlider("5V",()=>bar5V,v=>{bar5V=v;});
+const slider4Center=createMultiSlider("4Center",()=>bar4Center,v=>{bar4Center=v;},5,95);
 const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
 const slider5TopCenter=createMultiSlider("5TopCenter",()=>bar5TopCenter,v=>{bar5TopCenter=v;},5,95);
 const slider6H=createMultiSlider("6H",()=>bar6H,v=>{bar6H=v;});
@@ -452,8 +456,15 @@ function syncMultiLayoutUi() {
   const four=getMultiLayout(multiLayout4);
   const fourWidthBlock=document.getElementById("blockBar4V");
   if (fourWidthBlock) fourWidthBlock.style.display=four?"none":"";
+  document.getElementById("blockBar4Center").style.display=four?.tripleRow?"":"none";
+  const centerLabel=four?.tripleRow==="bottom"?"Ширина нижнего центрального окна":"Ширина верхнего центрального окна";
+  document.getElementById("barLabel4Center").textContent=centerLabel;
+  document.getElementById("barTrack4Center").setAttribute("aria-label",centerLabel);
+  document.getElementById("barNum4Center").setAttribute("aria-label",`${centerLabel} в процентах`);
   const fourHint=document.getElementById("layout4Hint");
-  if (fourHint) fourHint.textContent=four?"Три равные колонки. 1 и 2 — высокие слева направо, 3 и 4 — сверху и снизу в разделённой колонке.":"Сетка 2×2. Порядок: сверху слева, сверху справа, снизу слева, снизу справа.";
+  if (fourHint) fourHint.textContent=four?.tripleRow?
+    "Клипы — по строкам слева направо, сначала верхний ряд. Горизонтальный разделитель меняет высоту рядов.":
+    four?"Три равные колонки. 1 и 2 — высокие слева направо, 3 и 4 — сверху и снизу в разделённой колонке.":"Сетка 2×2. Порядок: сверху слева, сверху справа, снизу слева, снизу справа.";
   const quadButton=document.getElementById("btnQuad");
   quadButton.classList.toggle("is-active",!four);
   quadButton.setAttribute("aria-pressed",String(!four));
@@ -604,7 +615,7 @@ function syncPasteHint() {
 
 loadSettings();
 slider3V.paint(); slider3H.paint();
-slider4V.paint(); slider4H.paint();
+slider4V.paint(); slider4H.paint(); slider4Center.paint();
 slider5V.paint(); slider5H.paint(); slider5TopCenter.paint(); slider6H.paint();
 loadClipboard();
 syncGapUi();
@@ -1961,7 +1972,7 @@ function inferBarsFromCrops(layout, crops, size) {
     const gapFromH=inferGapPxFromPercent(inferred.gapH,size && size.height);
     const result={layout,gapPx:gapFromW!=null&&gapFromH!=null?Math.round((gapFromW+gapFromH)/2):gapFromW!=null?gapFromW:gapFromH,
       note:`${multi.name} · H ${roundBar(inferred.barH)}%`};
-    if (multi.count===4) result.bar4H=inferred.barH;
+    if (multi.count===4) { result.bar4H=inferred.barH; if(inferred.barV!=null)result.bar4Center=inferred.barV; }
     else if (multi.count===5) {
       result.bar5H=inferred.barH;
       if(inferred.barV!=null) {
@@ -2139,6 +2150,7 @@ function syncBarsFromCrops(crops, size) {
     bar4H = roundBar(inferred.bar4H);
     slider4H.paint();
   }
+  if (inferred.bar4Center != null) { bar4Center=inferred.bar4Center; slider4Center.paint(); }
   if (inferred.bar5V != null) { bar5V=inferred.bar5V; slider5V.paint(); }
   if (inferred.bar5H != null) { bar5H=inferred.bar5H; slider5H.paint(); }
   if (inferred.bar5TopCenter != null) { bar5TopCenter=inferred.bar5TopCenter; slider5TopCenter.paint(); }
@@ -3400,8 +3412,8 @@ function buildCropsForLayout(layout, size) {
   const multi=getMultiLayout(layout);
   if (multi) {
     const h=multi.count===4?bar4H:multi.count===5?bar5H:bar6H;
-    const v=layout==="fiveRows"?bar5TopCenter:bar5V;
-    const widthName=layout==="fiveRows"?"ширина верхнего центра":"ширина главного";
+    const v=multi.tripleRow?bar4Center:layout==="fiveRows"?bar5TopCenter:bar5V;
+    const widthName=multi.tripleRow?"ширина центра троицы":layout==="fiveRows"?"ширина верхнего центра":"ширина главного";
     return {crops:buildMultiCrops(layout,v,h,gapW,gapH),
       summary:`${multi.widthControl?`${widthName} ${v.toFixed(1)}% · `:""}H ${h.toFixed(1)}%`};
   }
@@ -3836,14 +3848,14 @@ async function pasteSplit() {
 
 /*************************************************************************
  * UXP scroll + keyboard for inputs
- * Premiere steals keys when inputs sit under overflow:scroll.
- * While an input is focused, pause scroll; stop key events from bubbling to host.
+ * Keep numeric-field keyboard events from reaching Premiere shortcuts.
+ * Keep the native scroll view stable. Snapshot before pointer focus, which can
+ * itself scroll in UXP; never switch overflow while editing a numeric field.
  **************************************************************************/
 function fitPanelScroll() {
   try {
     const root = document.querySelector(".scroll-root");
     if (!root) return;
-    if (root.dataset.scrollPaused === "1") return;
     document.documentElement.style.height = "100%";
     document.body.style.height = "100%";
     document.body.style.overflow = "hidden";
@@ -3855,7 +3867,7 @@ function fitPanelScroll() {
     root.style.height = "100%";
     root.style.maxHeight = "100%";
     root.style.overflowX = "hidden";
-    root.style.overflowY = "auto";
+    if (root.style.overflowY !== "auto") root.style.overflowY = "auto";
   } catch (_) {
     /* ignore */
   }
@@ -3872,58 +3884,58 @@ function isEditableField(el) {
   return Boolean(el.isContentEditable);
 }
 
-let typingScrollState = null;
-let panelScrollRestoreRevision = 0;
+let pendingFieldScroll = null;
+let panelFocusScrollRevision = 0;
+let panelPointerField = null;
 
-function restorePanelScrollPosition(root, top) {
-  const revision = ++panelScrollRestoreRevision;
+function cancelPanelFocusScrollRestore() {
+  pendingFieldScroll = null;
+  panelFocusScrollRevision += 1;
+}
+
+function rememberPanelScrollBeforeFocus(event) {
+  if (event.type==="mousedown" && panelPointerField===event.target) {
+    panelPointerField=null;
+    return;
+  }
+  panelPointerField=event.type==="pointerdown"?event.target:null;
+  cancelPanelFocusScrollRestore();
+  const root=document.querySelector(".scroll-root");
+  const field=event.target;
+  if (!root || !isEditableField(field) || !root.contains(field)) return;
+  pendingFieldScroll={root,field,top:Number(root.scrollTop)||0};
+}
+
+function restorePanelScrollOnFocus(field) {
+  const snapshot=pendingFieldScroll;
+  pendingFieldScroll=null;
+  const revision=++panelFocusScrollRevision;
+  if (!snapshot || snapshot.field!==field) return;
+  const {root,top}=snapshot;
   const restore = () => {
-    if (revision !== panelScrollRestoreRevision || document.querySelector(".scroll-root") !== root) return;
-    root.scrollTop = top;
+    if (revision!==panelFocusScrollRevision || document.querySelector(".scroll-root")!==root || document.activeElement!==field) return;
+    if (Math.abs((Number(root.scrollTop)||0)-top)<0.5) return;
+    try { root.scrollTo(0,top); }
+    catch (_) { root.scrollTop=top; }
   };
-  // UXP can rebuild its native scroll view when overflow changes, including in
-  // the next layout pass. Restore immediately and after that pass, without
-  // allowing an older focus transition to rewind a later one.
+  // Capture before the focus event, not after its native scroll-to-focus pass.
+  // Revision checks let wheel input, Tab, page changes and blur cancel retries.
   restore();
   setTimeout(restore, 0);
   setTimeout(restore, 40);
-}
-
-function pauseScrollForTyping() {
-  const root = document.querySelector(".scroll-root");
-  if (!root) return;
-  const top = Number(root.scrollTop) || 0;
-  if (root.dataset.scrollPaused === "1") {
-    // Moving between editable fields must not rebuild the scroll view again.
-    restorePanelScrollPosition(root, top);
-    return;
-  }
-  typingScrollState = { root, overflowY:root.style.overflowY || "auto" };
-  root.dataset.scrollPaused = "1";
-  root.style.overflowY = "hidden";
-  restorePanelScrollPosition(root, top);
-}
-
-function resumeScrollAfterTyping() {
-  const root = document.querySelector(".scroll-root");
-  if (!typingScrollState) return;
-  if (!root || typingScrollState.root !== root) {
-    typingScrollState = null;
-    panelScrollRestoreRevision += 1;
-    return;
-  }
-  const top = Number(root.scrollTop) || 0;
-  const overflowY = typingScrollState.overflowY;
-  typingScrollState = null;
-  root.dataset.scrollPaused = "0";
-  root.style.overflowY = overflowY;
-  restorePanelScrollPosition(root, top);
+  setTimeout(restore, 120);
 }
 
 document.addEventListener(
   "keydown",
   (event) => {
     if (isEditableField(event.target)) {
+      if (event.key === "Tab") cancelPanelFocusScrollRestore();
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.target.dispatchEvent(new Event("change"));
+        event.target.blur();
+      }
       event.stopPropagation();
     }
   },
@@ -3948,22 +3960,24 @@ document.addEventListener(
   true
 );
 
+document.addEventListener("pointerdown", rememberPanelScrollBeforeFocus, true);
+document.addEventListener("mousedown", rememberPanelScrollBeforeFocus, true);
+document.addEventListener("wheel", cancelPanelFocusScrollRestore, true);
+document.addEventListener("touchmove", cancelPanelFocusScrollRestore, true);
 document.addEventListener("focusin", (event) => {
   if (isEditableField(event.target)) {
-    pauseScrollForTyping();
-  }
+    restorePanelScrollOnFocus(event.target);
+  } else cancelPanelFocusScrollRestore();
 });
 document.addEventListener("focusout", (event) => {
   if (!isEditableField(event.target)) return;
-  setTimeout(() => {
-    if (!isEditableField(document.activeElement)) {
-      resumeScrollAfterTyping();
-    }
-  }, 0);
+  // A pointerdown on the next field happens before the old field blurs.
+  // Cancel old timers while retaining that next field's pre-focus snapshot.
+  panelFocusScrollRevision += 1;
 });
 
 fitPanelScroll();
-window.addEventListener("resize", fitPanelScroll);
+window.addEventListener("resize", () => { cancelPanelFocusScrollRestore(); fitPanelScroll(); });
 setTimeout(fitPanelScroll, 50);
 setTimeout(fitPanelScroll, 300);
 require("./updater.js").initUpdater();

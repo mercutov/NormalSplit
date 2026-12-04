@@ -19,7 +19,16 @@ for(const [layout,definition] of Object.entries(MULTI_LAYOUTS)){
         }
         // Independent area budgets: subtract each continuous seam and count its intersections once.
         let expected;
-        if(definition.count===4){
+        if(definition.tripleRow){
+          const tripleHeight=definition.tripleRow==="top"?h-gh/2:100-h-gh/2;
+          expected=10000-gh*100-2*gw*tripleHeight;
+          const triple=definition.tripleRow==="top"?boxes.slice(0,3):boxes.slice(1);
+          const wide=definition.tripleRow==="top"?boxes[3]:boxes[0];
+          near(triple[0].w,triple[2].w);
+          near(triple[1].x+triple[1].w/2,50);
+          near(triple[1].w,(100-2*gw)*v/100);
+          near(wide.x,0);near(wide.w,100);
+        }else if(definition.splitColumn!=null){
           const columnWidth=(100-2*gw)/3;
           expected=10000-2*gw*100-gh*columnWidth;
           boxes.forEach(b=>near(b.w,columnWidth));
@@ -108,4 +117,23 @@ test("fiveRows: upper center width changes symmetrically and keeps the lower row
   const asymmetric=buildMultiCrops("fiveRows",50,50,1,1);
   asymmetric[0].right+=1;asymmetric[1].left-=1;
   assert.equal(inferMultiCrops(asymmetric),null);
+});
+
+test("four-screen row presets: center/height ranges, row order and fixed wide window",()=>{
+  for(const layout of ["fourTripleTop","fourTripleBottom"]){
+    const top=layout==="fourTripleTop";
+    for(const gap of [0,10,40])for(const center of [5,17.5,100/3,62.5,95])for(const h of [5,43,50,95]){
+      const gw=gap/1920*100,gh=gap/1080*100;
+      const crops=buildMultiCrops(layout,center,h,gw,gh),boxes=crops.map(box);
+      const triple=top?boxes.slice(0,3):boxes.slice(1),wide=boxes[top?3:0];
+      near(triple[0].w,triple[2].w);near(triple[1].w,(100-2*gw)*center/100);
+      near(triple[1].x-triple[0].w,gw);near(triple[2].x-triple[1].x-triple[1].w,gw);
+      triple.forEach(b=>{near(b.y,top?0:h+gh/2);near(b.h,top?h-gh/2:100-h-gh/2);});
+      near(wide.x,0);near(wide.w,100);near(wide.y,top?h+gh/2:0);near(wide.h,top?100-h-gh/2:h-gh/2);
+      const read=inferMultiCrops(crops);
+      assert.equal(read.layout,layout);near(read.barV,center);near(read.barH,h);near(read.gapW,gw);near(read.gapH,gh);
+      const custom=crops.map(c=>({...c}));custom[top?1:2].left+=1;
+      assert.equal(inferMultiCrops(custom),null);
+    }
+  }
 });

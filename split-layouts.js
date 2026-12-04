@@ -86,6 +86,10 @@ const MULTI_LAYOUTS = Object.freeze({
     labels:["Высокий по центру", "Высокий справа", "Слева сверху", "Слева снизу"] },
   fourStackCenter: { count:4, name:"высокие по краям + пара по центру", widthControl:false, splitColumn:1,
     labels:["Высокий слева", "Высокий справа", "По центру сверху", "По центру снизу"] },
+  fourTripleTop: { count:4, name:"3 сверху + широкий снизу", widthControl:true, tripleRow:"top",
+    labels:["Сверху слева", "Сверху центр", "Сверху справа", "Снизу широкий"] },
+  fourTripleBottom: { count:4, name:"широкий сверху + 3 снизу", widthControl:true, tripleRow:"bottom",
+    labels:["Сверху широкий", "Снизу слева", "Снизу центр", "Снизу справа"] },
   fiveHeroLeft: { count:5, name:"главный слева + 4", widthControl:true,
     labels:["Главный слева", "Справа верх слева", "Справа верх справа", "Справа низ слева", "Справа низ справа"] },
   fiveHeroCenter: { count:5, name:"главный по центру + 4", widthControl:true,
@@ -124,7 +128,13 @@ function buildMultiCrops(layout, barV, barH, gapW, gapH) {
   const h = definition.count === 4 ? boundary(barH,gapH) : Math.max(20,Math.min(80,barH));
   const topEnd = h-gapH/2;
   const bottomStart = h+gapH/2;
-  if (definition.count === 4) {
+  if (definition.tripleRow) {
+    const triple=buildVerticalTriple(barV,gapW);
+    return definition.tripleRow==="top"?
+      [...triple.map(crop=>({...crop,bottom:100-topEnd})),cropRect(0,bottomStart,100,100)]:
+      [cropRect(0,0,100,topEnd),...triple.map(crop=>({...crop,top:bottomStart}))];
+  }
+  if (definition.splitColumn != null) {
     const columns=equalRow(3,0,100,0,100,gapW);
     const split=columns[definition.splitColumn];
     // Sources 1 and 2 stay full height, left to right. Sources 3 and 4
@@ -164,11 +174,16 @@ function inferMultiCrops(crops) {
   const endX=i=>100-crops[i].right;
   const endY=i=>100-crops[i].bottom;
   const row=(top,bottom)=>({barH:(endY(top)+crops[bottom].top)/2, gapH:crops[bottom].top-endY(top)});
-  const topTriple=crops.length===5?inferVerticalTriple(crops.slice(0,3).map(crop=>({...crop,top:0,bottom:0}))):null;
+  const tripleAt=start=>inferVerticalTriple(crops.slice(start,start+3).map(crop=>({...crop,top:0,bottom:0})));
+  const topTriple=tripleAt(0);
+  const bottomTriple=crops.length===4?tripleAt(1):null;
   const columns=crops.length===4 ? crops.slice(0,3).sort((a,b)=>a.left-b.left) : null;
-  const candidates=crops.length===4 ? ["fourStackRight","fourStackLeft","fourStackCenter"].map(layout=>({
+  const candidates=crops.length===4 ? [...["fourStackRight","fourStackLeft","fourStackCenter"].map(layout=>({
     layout,barV:null,gapW:columns[1].left-(100-columns[0].right),...row(2,3),
-  })) : crops.length===5 ? [
+  })),
+    {layout:"fourTripleTop",barV:topTriple?topTriple.centerWidth:NaN,gapW:topTriple?topTriple.gapW:NaN,...row(0,3)},
+    {layout:"fourTripleBottom",barV:bottomTriple?bottomTriple.centerWidth:NaN,gapW:bottomTriple?bottomTriple.gapW:NaN,...row(0,1)},
+  ] : crops.length===5 ? [
     {layout:"fiveHeroLeft",barV:(endX(0)+crops[1].left)/2,gapW:crops[1].left-endX(0),...row(1,3)},
     {layout:"fiveHeroCenter",
       barV:(endX(0)+crops[2].left-endX(1)-crops[0].left)/2,

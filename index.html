@@ -123,9 +123,23 @@
           <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourStackCenter" title="Высокие по краям + пара по центру" aria-label="Высокие по краям + пара по центру" aria-pressed="false">
             <img src="icons/layout-four-center.png" width="72" height="48" alt="" />
           </div>
+          <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourTripleTop" title="3 сверху + широкий снизу" aria-label="3 сверху + широкий снизу" aria-pressed="false">
+            <img src="icons/layout-four-triple-top.png" width="72" height="48" alt="" />
+          </div>
+          <div class="btn-layout mode-landscape" role="button" tabindex="0" data-multi-layout="fourTripleBottom" title="Широкий сверху + 3 снизу" aria-label="Широкий сверху + 3 снизу" aria-pressed="false">
+            <img src="icons/layout-four-triple-bottom.png" width="72" height="48" alt="" />
+          </div>
           <div id="btnStack4" class="btn-layout mode-portrait" role="button" tabindex="0" title="Стек 4: четыре полосы сверху вниз" aria-label="Стек из 4">
             <img src="icons/layout-s4.png" width="72" height="48" alt="" />
           </div>
+        </section>
+        <section class="block mode-landscape" id="blockBar4Center" style="display:none">
+          <div class="label"><span id="barLabel4Center">Ширина центрального окна</span>: <span id="barValue4Center">33.3</span>%</div>
+          <div id="barTrack4Center" class="bar-track" tabindex="0" role="slider" aria-label="Ширина центрального окна" aria-valuemin="5" aria-valuemax="95">
+            <div id="barFill4Center" class="bar-fill"></div><div id="barThumb4Center" class="bar-thumb"></div>
+          </div>
+          <div class="bar-row"><input id="barNum4Center" type="text" inputmode="decimal" autocomplete="off" value="33.3" aria-label="Ширина центрального окна в процентах" /><span class="meta">%</span></div>
+          <p class="meta">5–95% от ширины без зазоров. Боковые окна троицы равны. 33,3% — три равных окна.</p>
         </section>
         <section class="block mode-landscape" id="blockBar4V">
           <div class="label"><span id="barLabel4V">Вертикальный разделитель</span>: <span id="barValue4V">50.0</span>%</div>
@@ -234,7 +248,7 @@
 
     <section id="pageSettings" class="page">
       <section class="block update-block">
-        <div class="label">Обновления · версия <span id="pluginVersion">0.7.6</span></div>
+        <div class="label">Обновления · версия <span id="pluginVersion">0.7.7</span></div>
         <label class="update-auto"><input id="autoCheckUpdates" type="checkbox" checked /> Проверять обновления автоматически</label>
         <p id="updateStatus" class="meta" role="status">Обновления из GitHub. Установка — после закрытия Premiere.</p>
         <div class="bar-row">
