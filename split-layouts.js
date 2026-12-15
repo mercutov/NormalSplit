@@ -6,6 +6,20 @@ function boundary(value, gap) {
   return Math.max(Math.max(5, half + 1), Math.min(Math.min(95, 99 - half), value));
 }
 
+function getStackBandBounds(count,index,dividerPercent=50,gapPercent=0) {
+  if (![2,3,4].includes(count) || !Number.isInteger(index) || index<0 || index>=count ||
+      !Number.isFinite(dividerPercent) || !Number.isFinite(gapPercent) || gapPercent<0 || gapPercent>=100) {
+    throw new Error("Некорректные параметры вертикального сплита");
+  }
+  if (count===2) {
+    const seam=boundary(dividerPercent,gapPercent)/100;
+    const top=index===0?0:seam,bottom=index===0?seam:1;
+    return {top,bottom,height:bottom-top,center:(top+bottom)/2};
+  }
+  const height=1/count;
+  return {top:index*height,bottom:(index+1)*height,height,center:(index+.5)*height};
+}
+
 // Width is a share of the usable frame after subtracting both vertical gaps.
 // One third keeps all three windows equal, independently of resolution/gap.
 function buildVerticalTriple(centerWidth, gapW) {
@@ -204,5 +218,20 @@ function inferMultiCrops(crops) {
   return null;
 }
 
-module.exports = { buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+// Motion centers identify an upper/lower stack independently of clip-local Crop.
+function inferStackDivider(crops, positions) {
+  if (crops?.length !== 2 || positions?.length !== 2) return null;
+  const near = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 0.001;
+  if (!crops.every(c => c && [c.left,c.top,c.right,c.bottom].every(Number.isFinite) &&
+      near(c.left,0) && near(c.right,0) && c.top >= 0 && c.bottom >= 0 && c.top+c.bottom < 100) ||
+      !near(crops[0].top,0) || !near(crops[1].bottom,0) ||
+      !positions.every(p => p && near(p.x,0.5) && Number.isFinite(p.y))) return null;
+  const fromTop = positions[0].y * 200;
+  const fromBottom = positions[1].y * 200 - 100;
+  if (Math.abs(fromTop-fromBottom) > 0.1) return null;
+  const divider = (fromTop+fromBottom)/2;
+  return divider >= 5-1e-6 && divider <= 95+1e-6 ? Math.max(5,Math.min(95,divider)) : null;
+}
+
+module.exports = { getStackBandBounds, inferStackDivider, buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
   MULTI_LAYOUTS, getMultiLayout, buildMultiCrops, inferMultiCrops };

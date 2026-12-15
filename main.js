@@ -4,7 +4,7 @@
  **************************************************************************/
 
 const ppro = require("premierepro");
-const { buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
+const { getStackBandBounds, inferStackDivider, buildVerticalTriple, inferVerticalTriple, buildHorizontalTriple, detectHorizontalTriple, inferHorizontalTriple,
   getMultiLayout, buildMultiCrops, inferMultiCrops } = require("./split-layouts.js");
 
 const GAP_PX_DEFAULT = 10;
@@ -14,7 +14,7 @@ const SETTINGS_KEY = "splitStack.settings.v2";
 const CLIPBOARD_KEY = "splitStack.clipboard.v1";
 
 let gapPx = GAP_PX_DEFAULT;
-/** @type {null | { layout: string, gapPx: number, panels: Array<{ crop: object, transform: object|null }> }} */
+/** @type {null | { layout: string, gapPx: number, stackDividerPercent?: number, panels: Array<{ crop: object, transform: object|null }> }} */
 let splitClipboard = null;
 
 // Кандидаты; если не сработают — ищем через getMatchNames()/getDisplayNames()
@@ -88,6 +88,7 @@ let activeCount = 2;
 /** "landscape" = горизонт (бок о бок), "portrait" = вертикаль (стеки полос) */
 let contentOrient = "landscape";
 let bar2 = 50;
+let barStack2 = 50;
 let bar3V = 50;
 let bar3H = 50;
 let bar3Center = 100/3;
@@ -125,6 +126,7 @@ function loadSettings() {
       contentOrient = data.contentOrient;
     }
     if (data && Number.isFinite(Number(data.bar2))) bar2 = Number(data.bar2);
+    if (data && Number.isFinite(Number(data.barStack2))) barStack2 = clamp(Number(data.barStack2),5,95);
     if (data && Number.isFinite(Number(data.bar3V))) bar3V = Number(data.bar3V);
     else if (data && Number.isFinite(Number(data.bar3))) bar3V = Number(data.bar3);
     if (data && Number.isFinite(Number(data.bar3H))) bar3H = Number(data.bar3H);
@@ -154,6 +156,7 @@ function saveSettings() {
         activeCount,
         contentOrient,
         bar2,
+        barStack2,
         bar3V,
         bar3H,
         bar3Center, layout3,
@@ -420,6 +423,7 @@ function createMultiSlider(suffix,getValue,setValue,min=20,max=80) {
   });
 }
 const slider5V=createMultiSlider("5V",()=>bar5V,v=>{bar5V=v;});
+const sliderStack2=createMultiSlider("Stack2",()=>barStack2,v=>{barStack2=v;},5,95);
 const slider4Center=createMultiSlider("4Center",()=>bar4Center,v=>{bar4Center=v;},5,95);
 const slider5H=createMultiSlider("5H",()=>bar5H,v=>{bar5H=v;});
 const slider5TopCenter=createMultiSlider("5TopCenter",()=>bar5TopCenter,v=>{bar5TopCenter=v;},5,95);
@@ -614,6 +618,7 @@ function syncPasteHint() {
 }
 
 loadSettings();
+sliderStack2.paint();
 slider3V.paint(); slider3H.paint();
 slider4V.paint(); slider4H.paint(); slider4Center.paint();
 slider5V.paint(); slider5H.paint(); slider5TopCenter.paint(); slider6H.paint();
@@ -973,7 +978,7 @@ async function findMotionOnChain(chain) {
 }
 
 /**
- * Стеки: сначала Motion (Position Y + Scale 100%), потом Crop → Transform.
+ * Стеки: положение и масштаб во встроенном Motion, эффекты Crop → Transform.
  * Position Motion — нормализованный 0…1 (центр кадра = 0.5, 0.5).
  */
 function findMotionScaleParams(component) {
@@ -1366,7 +1371,7 @@ async function resolveStackBandForClip(
   }
 
   if (n >= 2) {
-    const band = computeStackBand(n, index, gapPct, fit.fittedH);
+    const band = computeStackBand(n, index, gapPct, fit.fittedH,layoutTf.dividerPercent,fit.fittedW);
     return { ...band, layerNote, fittedH: fit.fittedH };
   }
   // Запасной путь — значения из раскладки как есть
@@ -1674,18 +1679,22 @@ const STACK_MOTION_MARGIN = 0.4;
  * Стек:
  *  - Motion: Y = центр полосы, Scale = «стык в стык» (+ запас);
  *  - Crop (в % от КАДРА КЛИПА): внутренние края = зазор/2 + нахлёст, внешние = 0;
- *  - Transform: дефолт (100 %, центр) — для ручного кадрирования, окно держит Crop.
+ *  - Transform: дефолт (100 %, центр) — для ручного кадрирования.
  */
 /**
  * Полоса i из n при известной высоте кадра клипа (fittedH — доля кадра секвенции
  * при Motion 100 %). fittedH зависит от Scale to Frame Size → считаем по клипу.
  */
-function computeStackBand(n, i, gapPercent, fittedH) {
+function computeStackBand(n, i, gapPercent, fittedH, dividerPercent = 50, fittedW = 0) {
   const gapPct = Math.max(0, gapPercent);
   const fit = Math.max(0.05, Number(fittedH) || 0.05);
   // Шаг полосы (доля кадра) — зазор НЕ вычитаем, его делает Crop
-  const pitch = 1 / n;
-  const touchScale = (pitch / fit) * 100;
+  const bounds = getStackBandBounds(n, i, dividerPercent, gapPct);
+  const pitch = bounds.height;
+  // A short band must still span the frame width. Only the two-window mode
+  // changes height; the existing equal 3/4-window stacks keep their geometry.
+  const widthScale = n === 2 && Number.isFinite(fittedW) && fittedW > 0 ? 1 / fittedW : 0;
+  const touchScale = Math.max(pitch / fit, widthScale) * 100;
   const motionScale = clamp(
     Math.ceil(touchScale * 10) / 10 + STACK_MOTION_MARGIN,
     TF_SCALE_MIN,
@@ -1699,7 +1708,7 @@ function computeStackBand(n, i, gapPercent, fittedH) {
   const innerCropR = Math.round(innerCrop * 100) / 100;
   return {
     motionPosX: 0.5,
-    motionPosY: (i + 0.5) * pitch,
+    motionPosY: bounds.center,
     motionScale: Math.round(motionScale * 10) / 10,
     crop: {
       left: 0,
@@ -1710,27 +1719,29 @@ function computeStackBand(n, i, gapPercent, fittedH) {
   };
 }
 
-function buildStackLayout(n, gapPercent, size) {
+function buildStackLayout(n, gapPercent, size, dividerPercent = 50) {
   const gapPct = Math.max(0, gapPercent);
   const fittedH = Math.max(0.05, estimateContainHeightFrac(size));
   const frameH = size && size.height ? Number(size.height) : 0;
+  const fittedW = size && size.width && size.height ? fittedH * (16 / 9) / (size.width / size.height) : 0;
   const gapPxEff = frameH > 0 ? Math.round((gapPct / 100) * frameH) : 0;
 
   const crops = [];
   const transforms = [];
   for (let i = 0; i < n; i += 1) {
-    const band = computeStackBand(n, i, gapPct, fittedH);
+    const band = computeStackBand(n, i, gapPct, fittedH, dividerPercent, fittedW);
     crops.push(band.crop);
     transforms.push({
       n,
       index: i,
       gapPct,
+      dividerPercent: n === 2 ? getStackBandBounds(2, 0, dividerPercent, gapPct).bottom * 100 : 50,
       motionPosX: band.motionPosX,
       motionPosY: band.motionPosY,
       motionScale: band.motionScale,
     });
   }
-  const first = computeStackBand(n, 1, gapPct, fittedH);
+  const first = computeStackBand(n, 1, gapPct, fittedH, dividerPercent, fittedW);
   return {
     crops,
     transforms,
@@ -1766,9 +1777,10 @@ async function readLayerSizeFromTransform(component, project, sequence) {
 /** Доля высоты кадра секвенции, которую занимает клип при Motion 100 %. */
 async function resolveClipFittedHeight(chain, project, sequence, size) {
   const fallback = Math.max(0.05, estimateContainHeightFrac(size));
+  const fallbackW=size&&size.width&&size.height?fallback*(16/9)/(size.width/size.height):0;
   const tfs = await listTransformComponentsOnChain(chain);
   if (!tfs.length || !size || !size.height) {
-    return { fittedH: fallback, layer: null, measured: false };
+    return { fittedH: fallback, fittedW:fallbackW, layer: null, measured: false };
   }
   const layer = await readLayerSizeFromTransform(
     tfs[0].component,
@@ -1776,13 +1788,13 @@ async function resolveClipFittedHeight(chain, project, sequence, size) {
     sequence
   );
   if (!layer || !layer.height) {
-    return { fittedH: fallback, layer: null, measured: false };
+    return { fittedH: fallback, fittedW:fallbackW, layer: null, measured: false };
   }
   const frac = layer.height / Number(size.height);
   if (!Number.isFinite(frac) || frac < 0.02 || frac > 4) {
-    return { fittedH: fallback, layer, measured: false };
+    return { fittedH: fallback, fittedW:fallbackW, layer, measured: false };
   }
-  return { fittedH: frac, layer, measured: true };
+  return { fittedH: frac, fittedW:layer.width/Number(size.width), layer, measured: true };
 }
 
 function isStackLayout(layout) {
@@ -2113,6 +2125,68 @@ function inferBarsFromCrops(layout, crops, size) {
   }
 
   return null;
+}
+
+async function readStackMotionState(clip, project, sequence, size) {
+  const chain = await clip.getComponentChain();
+  const motion = await findMotionOnChain(chain);
+  if (!motion) return null;
+  const params = findMotionScaleParams(motion.component);
+  if (!params.positionParam) return null;
+  const picked = pickBestPointRead(await collectParamReads(params.positionParam,project,sequence));
+  if (!picked?.xy) return null;
+  let {x,y} = picked.xy;
+  if (Math.abs(x)>1.5 || Math.abs(y)>1.5) {
+    x /= size.width;
+    y /= size.height;
+  }
+  const scaleParam = params.scaleParam || params.scaleHeight;
+  let scale = null;
+  try {
+    if (scaleParam) scale = pickBestNumberRead(await collectParamReads(scaleParam,project,sequence));
+  } catch (_) { /* Position is sufficient to recover the divider. */ }
+  return {x,y,scale,chain};
+}
+
+async function readStack2Geometry(clips, crops, project, sequence, size) {
+  if (clips.length !== 2 || crops.length !== 2) return null;
+  try {
+    const motion = [];
+    for (const clip of clips) motion.push(await readStackMotionState(clip,project,sequence,size));
+    const dividerPercent = inferStackDivider(crops,motion);
+    if (dividerPercent == null) return null;
+    const info = {layout:"stack2", dividerPercent, note:`высота ${dividerPercent.toFixed(1)}%`};
+    // Crop percentages alone cannot recover a stack's divider or pixel gap.
+    // Only recover the gap if both clips expose their actual layer size.
+    const heights = [];
+    for (const state of motion) {
+      let fit;
+      try { fit = await resolveClipFittedHeight(state.chain,project,sequence,size); }
+      catch (_) { return info; }
+      if (!fit.measured || !Number.isFinite(state.scale) || state.scale<=0) return info;
+      heights.push(fit.fittedH*state.scale/100);
+    }
+    const upperBottom = motion[0].y+heights[0]*(0.5-crops[0].bottom/100);
+    const lowerTop = motion[1].y-heights[1]*(0.5-crops[1].top/100);
+    const measuredGap = (lowerTop-upperBottom)*size.height;
+    if (Number.isFinite(measuredGap) && measuredGap>=-0.5 && measuredGap<=GAP_PX_MAX+0.5) {
+      info.gapPx = clamp(Math.round(measuredGap),GAP_PX_MIN,GAP_PX_MAX);
+    }
+    return info;
+  } catch (_) {
+    return null;
+  }
+}
+
+function syncStack2Geometry(info) {
+  barStack2 = clamp(info.dividerPercent,5,95);
+  sliderStack2.paint();
+  if (info.gapPx != null) setGapPx(info.gapPx);
+  lastLayout = "stack2";
+  if (contentOrient !== "portrait") setContentOrient("portrait");
+  setActiveCount(2);
+  saveSettings();
+  return info;
 }
 
 function syncBarsFromCrops(crops, size) {
@@ -3248,7 +3322,8 @@ async function reloadTransformPanels(expectedCount = null) {
     }
   }
 
-  const barInfo = syncBarsFromCrops(crops, size);
+  const stackInfo = await readStack2Geometry(clips,crops,project,sequence,size);
+  const barInfo = stackInfo ? syncStack2Geometry(stackInfo) : syncBarsFromCrops(crops, size);
 
   const states = [];
   const notes = [];
@@ -3434,11 +3509,11 @@ function buildCropsForLayout(layout, size) {
   }
   if (layout === "stack2" || layout === "stack3" || layout === "stack4") {
     const n = layout === "stack2" ? 2 : layout === "stack3" ? 3 : 4;
-    const built = buildStackLayout(n, gapH, size);
+    const built = buildStackLayout(n, gapH, size,n===2?barStack2:50);
     return {
       crops: built.crops,
       transforms: built.transforms,
-      summary: `${layout} · щель ${built.gapPxEff}px · Motion/Crop по кадру каждого клипа`,
+      summary: `${layout}${n===2?` · граница ${barStack2.toFixed(1)}%`:""} · щель ${built.gapPxEff}px · Motion/Crop по кадру каждого клипа`,
     };
   }
   if (layout === "triple") {
@@ -3558,7 +3633,7 @@ async function applyLayout(layout) {
   setActiveCount(needed);
   await reloadTransformPanels(needed);
   const stackNote = stackMode
-    ? "\nСтек: Motion (стык в стык) → Transform (кадрирование) → Crop (щели)."
+    ? "\nСтек: встроенный Motion + Crop → Transform (кадрирование)."
     : "";
   setStatus(
     `Готово: ${describeLayout(layout)}.\n${summary} · зазор ${gapPx}px.\nПорядок: ${orderNotes.join("; ") || "Crop → Transform"}.${stackNote}${extrasNote}\nCtrl+Z — кликни в Premiere.`,
@@ -3719,6 +3794,8 @@ async function copySplit() {
     const inferred=inferMultiCrops(crops.slice(0,count));
     if (inferred) { detected=inferred.layout; take=count; break; }
   }
+  const stackInfo = !detected ? await readStack2Geometry(candidates.slice(0,2),crops.slice(0,2),project,sequence,size) : null;
+  if (stackInfo) { detected="stack2"; take=2; }
   const clips=candidates.slice(0,take);
   const copiedCrops=crops.slice(0,take);
   const panels = [];
@@ -3753,13 +3830,15 @@ async function copySplit() {
   const layout=detected || detectLayoutFromCrops(copiedCrops);
   const clipboardLayout=layout || `custom${panels.length}`;
 
-  syncBarsFromCrops(copiedCrops, size);
+  if (stackInfo) syncStack2Geometry(stackInfo);
+  else syncBarsFromCrops(copiedCrops, size);
 
   splitClipboard = {
     layout: clipboardLayout,
     gapPx,
     panels,
   };
+  if (stackInfo) splitClipboard.stackDividerPercent = stackInfo.dividerPercent;
   saveClipboard();
   syncPasteHint();
 
@@ -3803,6 +3882,22 @@ async function pasteSplit() {
       ? `\nВзял верхние ${needed} из ${selected.length} выделенных.`
       : "";
 
+  // New stack snapshots store logical geometry. Rebuild Motion/Crop for the
+  // destination frame; older snapshots retain their original paste behavior.
+  let stack = null;
+  let size = null;
+  if (splitClipboard.stackDividerPercent !== undefined) {
+    const divider = splitClipboard.stackDividerPercent;
+    if (splitClipboard.layout !== "stack2" || needed !== 2 ||
+        !Number.isFinite(divider) || divider<5 || divider>95) {
+      throw new Error("В буфере некорректная высота разделения. Скопируй сплит заново.");
+    }
+    size = await getSequenceSize(sequence);
+    const pasteGap = Number.isFinite(Number(splitClipboard.gapPx)) ?
+      clamp(Math.round(Number(splitClipboard.gapPx)),GAP_PX_MIN,GAP_PX_MAX) : gapPx;
+    stack = buildStackLayout(2,pasteGap/size.height*100,size,divider);
+  }
+
   if (Number.isFinite(Number(splitClipboard.gapPx))) {
     setGapPx(splitClipboard.gapPx);
   }
@@ -3810,7 +3905,8 @@ async function pasteSplit() {
   const orderNotes = [];
   for (let i = 0; i < clips.length; i += 1) {
     const panel = splitClipboard.panels[i];
-    const result = await applyCropAndTransform(project, clips[i], panel.crop);
+    const result = stack ? await applyStackMotionTransformCrop(project,sequence,clips[i],stack.transforms[i],stack.crops[i],size) :
+      await applyCropAndTransform(project, clips[i], panel.crop);
     if (result && result.orderNote) {
       orderNotes.push(`#${i + 1} ${result.orderNote}`);
     }
@@ -3836,6 +3932,7 @@ async function pasteSplit() {
     detectLayoutFromCrops(splitClipboard.panels.map((p) => p.crop)) ||
     resolveLayoutForClipCount(needed);
   lastLayout = layout;
+  if (stack) syncStack2Geometry({dividerPercent:splitClipboard.stackDividerPercent});
   setActiveCount(needed);
   await reloadTransformPanels(needed);
   setStatus(

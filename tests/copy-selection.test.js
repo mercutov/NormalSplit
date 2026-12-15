@@ -19,6 +19,7 @@ async function copy(crops,previous){
     getSequenceSize:async()=>({width:1920,height:1080}),
     readCropValues:async clip=>clip.crop,
     readTransformState:async()=>null,
+    readStack2Geometry:async()=>null,
     setStatus(message,kind){this.resultStatus={message,kind};},
     saveClipboard(){},syncPasteHint(){},syncBarsFromCrops(){},setActiveCount(){},
     layoutClipCount:layout=>geometry.getMultiLayout(layout)?.count||({quad:4,stack4:4,stack3:3}[layout]||2),
